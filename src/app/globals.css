@@ -1,0 +1,188 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-6: var(--chart-6);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+
+@theme static {
+  /* محايدات دافئة مأخوذة من تصميم sezar-ui */
+  --color-stone-50: #faf8f3;
+  --color-stone-100: #f3f0e8;
+  --color-stone-200: #e0dbce;
+  --color-stone-300: #cdc7b8;
+  --color-stone-400: #a39e90;
+  --color-stone-500: #6f7a89;
+  --color-stone-600: #566171;
+  --color-stone-700: #455060;
+  --color-stone-800: #17202a;
+  --color-stone-900: #0f161d;
+  /* الأخضر للحالة السليمة فقط */
+  --color-emerald-50: #e2f0e7;
+  --color-emerald-100: #d3e8dc;
+  --color-emerald-200: #b9dcc7;
+  --color-emerald-300: #9dccb0;
+  --color-emerald-400: #66a984;
+  --color-emerald-500: #3d9468;
+  --color-emerald-600: #2b7a50;
+  --color-emerald-700: #1f6340;
+  --color-emerald-800: #1a5036;
+  /* الأحمر للخطر */
+  --color-red-50: #f8e0e5;
+  --color-red-100: #f3cdd5;
+  --color-red-300: #e6b7c0;
+  --color-red-500: #cc3550;
+  --color-red-600: #b0213a;
+  --color-red-700: #8f1a2f;
+  /* العنبري للمتابعة */
+  --color-amber-50: #f7ecd0;
+  --color-amber-100: #f1e0b4;
+  --color-amber-300: #e2c987;
+  --color-amber-400: #d4a53a;
+  --color-amber-600: #9a6a08;
+  --color-amber-700: #805706;
+  --color-amber-900: #5c4700;
+  --color-violet-50: #eceaf4;
+  --color-violet-300: #bdb8d8;
+  --color-violet-700: #4f4a86;
+  --color-orange-50: #f8e8df;
+  --color-orange-300: #e3b9a3;
+  --color-orange-700: #8f3f1e;
+  --color-sky-50: #e5eaf2;
+  --color-sky-300: #bcc8dc;
+  --color-sky-700: #44597a;
+  --color-teal-600: #1e5a7a;
+  --color-yellow-600: #a8832a;
+}
+
+@theme inline {
+  --color-brand-50: var(--role-soft);
+  --color-brand-100: var(--role-soft);
+  --color-brand-200: var(--role-line);
+  --color-brand-300: var(--role-line);
+  --color-brand-400: var(--role);
+  --color-brand-500: var(--role);
+  --color-brand-600: var(--role);
+  --color-brand-700: var(--role-deep);
+  --color-brand-800: var(--role-deep);
+  --color-brand-900: var(--role-deep);
+  --color-brand-950: var(--role-deep);
+  --color-accent-teal: var(--role);
+}
+
+/* لون الدور: يُضبط على عنصر html بحسب دور الحساب */
+:root {
+  --role: #2e3340; --role-soft: #e9e7df; --role-deep: #20242e; --role-line: #bdbbb2;
+  --ink: #17202a; --ink-2: #455060; --ink-3: #6f7a89;
+  --line: #e0dbce; --line-2: #ece8dd; --surface-2: #faf8f3;
+  --ok: #2b7a50; --ok-bg: #e2f0e7; --warn: #9a6a08; --warn-bg: #f7ecd0; --danger: #b0213a; --danger-bg: #f8e0e5;
+  --info: #44597a; --info-bg: #e5eaf2;
+  --commercial: #b8532a; --commercial-bg: #f8e8df; --finance: #1e5a7a; --finance-bg: #e0ecf3;
+  --executive: #2e3340; --executive-bg: #e9e7df; --brass: #a8832a;
+  --shadow: 0 1px 2px rgba(23,32,42,.05), 0 4px 14px rgba(23,32,42,.04);
+  --night: #121922; --night-2: #1a232f; --night-3: #263140; --night-ink: #c4cbd5; --night-mute: #8d98a6;
+  --radius: 0.625rem;
+  --background: var(--color-stone-100);
+  --foreground: var(--ink);
+  --card: #ffffff;
+  --card-foreground: var(--ink);
+  --popover: #ffffff;
+  --popover-foreground: var(--ink);
+  --primary: var(--role);
+  --primary-foreground: #ffffff;
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--ink);
+  --muted: #eceae3;
+  --muted-foreground: var(--ink-3);
+  --accent: var(--role-soft);
+  --accent-foreground: var(--role-deep);
+  --destructive: var(--danger);
+  --border: var(--line);
+  --input: var(--color-stone-300);
+  --ring: var(--role);
+  --chart-1: var(--role);
+  --chart-2: var(--warn);
+  --chart-3: var(--danger);
+  --chart-4: var(--ink-3);
+  --chart-5: var(--finance);
+  --chart-6: var(--brass);
+  --sidebar: var(--night);
+  --sidebar-foreground: var(--night-ink);
+  --sidebar-primary: var(--role);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--night-2);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: var(--night-3);
+  --sidebar-ring: var(--role);
+}
+:root[data-role='gm'] { --role: #a8832a; --role-soft: #f3ead2; --role-deep: #7a5f1c; --role-line: #dcc88c; }
+:root[data-role='commercial'], :root[data-role='sales'] { --role: #b8532a; --role-soft: #f8e8df; --role-deep: #8f3f1e; --role-line: #e3b9a3; }
+:root[data-role='finance'] { --role: #1e5a7a; --role-soft: #e0ecf3; --role-deep: #174660; --role-line: #a9c6d8; }
+:root[data-role='admin'] { --role: #4b5766; --role-soft: #e8eaee; --role-deep: #343d49; --role-line: #b9c0ca; }
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    @apply bg-background text-foreground;
+    font-family: "IBM Plex Sans Arabic", system-ui, "Segoe UI", Tahoma, sans-serif;
+    font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+    font-variant-numeric: tabular-nums;
+    color-scheme: light;
+  }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+}
+
+/* حد أدنى مقروء للنصوص الصغيرة المنتشرة في الشاشات */
+.text-\[9px\], .text-\[10px\] { font-size: 11.5px !important; }
+.text-\[10\.5px\], .text-\[11px\] { font-size: 12.5px !important; }
+.text-\[11\.5px\], .text-\[12px\] { font-size: 13px !important; }
+
+/* منع تجاوز المحتوى عرض الشاشة */
+main :where(div,section,article,p,span) { min-width: 0; }
+main img, main svg { max-width: 100%; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

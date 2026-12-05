@@ -1,0 +1,19 @@
+import {AccessError} from "./server";
+import type {AppUser,PermissionKey} from "@/lib/dcb/types";
+
+export function actionPermission(action: unknown): PermissionKey {
+  if (action === "visits-assign" || action === "visit-proof") return "reps";
+  if (action === "approve" || action === "reject" || action === "change" || action === "assign") return "approvals";
+  if((action==="finance-review"||action==="request-opinion"))return "approvals";
+  if (action === "stop") return "pricing";
+  if (action === "measure" || action === "proof" || action === "retry") return "tasks";
+  throw new AccessError(422, "الإجراء غير معروف.");
+}
+export function effectiveCycleRole(user:AppUser,key:PermissionKey,data:Record<string,unknown>){
+  return user.role==="finance"&&data.action==="finance-review"?"gm":user.role === "gm" && key !== "reps" ? "gm" :
+      user.role === "finance" && data.action === "proof" && data.role === "finance" ? "finance" :
+      user.role === "sales" && data.action === "proof" && data.role === "sales" ? "sales" :
+      user.role === "commercial" && data.action === "change" ? "gm" :
+      user.role === "commercial" && key === "reps" ? "sales" :
+      user.role === "commercial" && data.action === "proof" && ["sales", "operations", "marketing"].includes(String(data.role)) ? data.role : null;
+}

@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
+
+export async function startTestServer(dir, cycle = join(dir, "history.sqlite"), demo = true, settings = {}) {
+  const socket = createServer();
+  socket.listen(0, "127.0.0.1");
+  await once(socket, "listening");
+  const port = socket.address().port;
+  await new Promise(resolve => socket.close(resolve));
+  const base = `http://127.0.0.1:${port}`;
+  const db = join(dir, "accounts.sqlite");
+  const child = spawn(process.execPath, [".next/standalone/server.js"], { env: {
+    ...process.env, NEXT_TELEMETRY_DISABLED:"1", HOSTNAME:"127.0.0.1", PORT:String(port),
+    SEZAR_DEMO:demo ? "1" : "0", SEZAR_CYCLE_DB:cycle, SEZAR_ACCOUNTS_DB:db, SEZAR_SECURE_COOKIES:"0", ...settings,
+  }});
+  let logs = "";
+  for (const stream of [child.stdout,child.stderr]) stream.on("data", data => { logs += data; });
+  async function close() { if (child.exitCode === null && child.signalCode === null) { child.kill(); await once(child, "exit"); } }
+  for (let i = 0; i < 65; i++) {
+    try {
+      if ((await fetch(base + "/api/access/session")).ok) {
+        const seeds = JSON.parse(await readFile(db + ".initial-logins.json","utf8"));
+        return {base,close,seeds};
+      }
+    } catch {}
+    if (child.exitCode !== null) break;
+    await setTimeout(150);
+  }
+  await close();
+  throw new Error(logs || "Server did not start.");
+}
+export async function login(server, username, password = server.seeds.find(item => item.username === username)?.password) {
+  const response = await fetch(server.base + "/api/access/login",{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,password}),
+  });
+  assert.equal(response.status,200);
+  const cookie = response.headers.get("set-cookie");
+  assert.match(cookie,/HttpOnly/);
+  assert.match(cookie,/SameSite=Strict/);
+  return cookie.split(";")[0];
+}

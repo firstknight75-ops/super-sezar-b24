@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { startTestServer, login } from "./account-fixtures.mjs";
+
+test("account changes persist, isolate each identity and restrict active sessions", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "sezar-accounts-"));
+  let server;
+  const password = "test-Customer.1207";
+  try {
+    server = await startTestServer(dir);
+    const admin = await login(server, "marwa.admin");
+    const originalSales = await login(server, "omar.sales");
+    const request = (path, cookie = "", data) => fetch(server.base + "/api/" + path, {
+      method: data ? "POST" : "GET",
+      headers: { Cookie: cookie, ...(data ? {"Content-Type":"application/json"} : {}) },
+      body: data ? JSON.stringify(data) : undefined,
+    });
+    assert.equal((await request("access/users")).status,401);
+    assert.equal((await request("access/users",originalSales)).status,403);
+    assert.equal((await request("cycle",admin)).status,403);
+    assert.equal((await request("access/users",admin,{action:"active",id:"U-001",active:false})).status,403);
+    assert.equal((await request("access/users",admin,{action:"permission",id:"U-002",key:"users_admin",granted:true})).status,422);
+
+    const create = {action:"create",role:"commercial",name:"حساب التحقق",username:"audit.sales",password};
+    const added = await request("access/users",admin,create);
+    assert.equal(added.status,200);
+    const payload = await added.json();
+    const account = payload.users.find(user => user.username === create.username);
+    assert.ok(account.permissions.includes("core"));
+    assert.ok(!JSON.stringify(payload).includes(password));
+    assert.equal((await request("access/users",admin,create)).status,409);
+    const active = await login(server, create.username, password);
+    const second = await login(server, create.username, password);
+
+    const set = (key, granted) => request("access/users",admin,{action:"permission",id:account.id,key,granted});
+    assert.equal((await set("inventory",false)).status,200);
+    assert.equal((await set("core",false)).status,200);
+    assert.equal((await set("reps",false)).status,200);
+    assert.equal((await set("tasks",false)).status,200);
+    const current = await (await request("access/session",active)).json();
+    for (const key of ["inventory","core","reps","tasks"]) assert.ok(!current.user.permissions.includes(key));
+    assert.ok((await (await request("access/session",originalSales)).json()).user.permissions.includes("core"));
+    assert.equal((await request("decision-core",active,{})).status,403);
+    assert.equal((await request("cycle",second,{action:"visits-assign",role:"sales",city:"بغداد",request:randomUUID()})).status,403);
+    assert.equal((await request("cycle",active,{action:"proof",id:"D-BAS-01",role:"sales",request:randomUUID()})).status,403);
+    assert.equal((await request("cycle",active,{action:"approve",id:"D-BAS-01",role:"gm",version:1,request:randomUUID()})).status,403);
+    assert.deepEqual((await (await request("cycle",second)).json()).visits,[]);
+    assert.equal((await set("core",true)).status,200);
+    assert.equal((await request("decision-core",active,{})).status,422);
+
+    await server.close();
+    server = await startTestServer(dir);
+    assert.ok(!(await (await request("access/session",active)).json()).user.permissions.includes("inventory"));
+    assert.equal((await request("access/users",admin,{action:"active",id:account.id,active:false})).status,200);
+    assert.equal((await (await request("access/session",active)).json()).user,null);
+    assert.equal((await request("cycle",second)).status,401);
+    assert.equal((await request("access/login","",{username:create.username,password})).status,401);
+    assert.equal((await request("access/users",admin,{action:"active",id:account.id,active:true})).status,200);
+    const next = await login(server, create.username, password);
+    const reset = await request("access/users",admin,{action:"password",id:account.id,password:password+"-reset"});
+    assert.equal(reset.status,200);
+    assert.ok((await reset.json()).audit.some(row=>row.action==="إعادة تعيين كلمة المرور"));
+    assert.equal((await request("cycle",next)).status,401);
+    assert.equal((await request("access/login","",{username:create.username,password})).status,401);
+    const ready = await login(server, create.username, password+"-reset");
+    assert.equal((await request("access/password",ready,{current:password+"-reset",password:password+"-final"})).status,200);
+    const renewed = await login(server, create.username, password+"-final");
+    assert.equal((await request("access/users",admin,{action:"remove",id:account.id})).status,200);
+    assert.equal((await request("cycle",renewed)).status,401);
+  } finally {
+    await server?.close();
+    await rm(dir,{recursive:true,force:true});
+  }
+});
