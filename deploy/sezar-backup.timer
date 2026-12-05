@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly SUPER SEZAR database backup
+
+[Timer]
+OnCalendar=*-*-* 02:15:00
+RandomizedDelaySec=20m
+Persistent=true
+Unit=sezar-backup.service
+
+[Install]
+WantedBy=timers.target

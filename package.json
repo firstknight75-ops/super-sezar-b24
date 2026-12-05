@@ -10,7 +10,8 @@
     "test": "node --test --test-concurrency=2 tests/*.test.mjs",
     "test:core": "node --test tests/decision-core.test.mjs",
     "test:cycle": "node --test tests/decision-cycle.test.mjs",
-    "test:access": "node --test tests/access.test.mjs"
+    "test:access": "node --test tests/access.test.mjs",
+    "test:backup": "node --test tests/backup-restore.test.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans-arabic": "^5.3.0",

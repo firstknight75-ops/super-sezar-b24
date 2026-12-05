@@ -36,3 +36,18 @@ node scripts/commercial-backup.mjs restore /srv/sezar/backups/before-release /sr
 ```
 
 يعيد أمر الاستعادة القاعدتين في مجلد جديد ويلغي جلساتهما السابقة على نسخة الحسابات المستعادة. جرّب تسجيل الدخول وسجل القرار والحوكمة على المسارين المستعادين. عند الاستعادة الفعلية أوقف الخدمة قبل تبديل المسارات ثم أعد تشغيلها وراجع الجاهزية.
+
+### النسخ المجدول
+
+الوحدتان `deploy/sezar-backup.service` و`deploy/sezar-backup.timer` تنفذان النسخ كل ليلة الساعة 02:15 بتوقيت الخادم مع تأخير عشوائي حتى 20 دقيقة، وتكتبان مجلدًا لكل ليلة باسم `YYYYMMDDTHHMMSS` بعد التحقق من البصمات وسلامة القاعدتين. عدّل مسارات التثبيت والمستخدم داخلهما قبل التثبيت:
+
+```sh
+sudo cp deploy/sezar-backup.service deploy/sezar-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now sezar-backup.timer
+systemctl list-timers sezar-backup.timer
+sudo systemctl start sezar-backup.service   # تجربة فورية، ثم افحص آخر مجلد
+sudo journalctl -u sezar-backup.service -n 20
+```
+
+احتفظ بنسخة أسبوعية خارج الخادم واحذف الأقدم من 30 يومًا بجدولة منفصلة: `find /srv/sezar/backups -maxdepth 1 -type d -mtime +30 -exec rm -rf {} +`. النسخة لا تفيد قبل تجربة استعادة: نفّذ `restore` إلى مجلد جديد كل ربع سنة وراجع الجاهزية كما في الأعلى.

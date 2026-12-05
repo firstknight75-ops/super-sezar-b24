@@ -57,3 +57,23 @@ jobs:
         env:
           # Tests drive the Python decision core; point it at the interpreter set up above.
           SEZAR_PYTHON: python
+
+  # Runs on its own so a broken backup or restore fails this check directly
+  # instead of hiding inside the long commercial-mode suite.
+  backup-restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Prove the paired backup restores
+        run: npm run test:backup

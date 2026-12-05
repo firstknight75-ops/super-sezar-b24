@@ -1,0 +1,18 @@
+[Unit]
+Description=SUPER SEZAR paired database backup
+Documentation=file:///srv/sezar/app/docs/COMMERCIAL_RUNBOOK_AR.md
+ConditionPathExists=/srv/sezar/app/scripts/commercial-backup.mjs
+
+[Service]
+Type=oneshot
+User=sezar
+Group=sezar
+WorkingDirectory=/srv/sezar/app
+Environment=SEZAR_ACCOUNTS_DB=/srv/sezar/data/accounts.sqlite
+Environment=SEZAR_CYCLE_DB=/srv/sezar/data/decision-cycle.sqlite
+# Each run writes a timestamped folder; the script verifies the manifest and
+# both quick_check/foreign_key_check results before it exits successfully.
+ExecStart=/bin/sh -c 'set -e; folder=/srv/sezar/backups/$(date -u +%%Y%%m%%dT%%H%%M%%S); exec /usr/bin/node /srv/sezar/app/scripts/commercial-backup.mjs backup "$folder"'
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
