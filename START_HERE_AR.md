@@ -56,5 +56,5 @@ npm start
 ## التحقق التقني
 
 - خادم Node يستقبل `POST /api/decision-core` ويستدعي عملية Python محدودة المدة لطلب JSON. يعيد حالة النتيجة وخط الأساس والتفاصيل التي تنتجها النواة لكل خدمة.
-- ملفات `python/sezar_core` من المكتبة المرفقة نفسها. راجع `python/SDK_SHA256SUMS` لبصمات 15 ملفاً، و`python/B24_SOURCE_SHA256SUMS` لأصل النواة.
+- ملفات `python/sezar_core` من المكتبة المرفقة نفسها. راجع `python/SDK_SHA256SUMS` لبصمات 15 ملفاً. أُزيل `python/B24_SOURCE_SHA256SUMS` لأنه كان يسجّل النواة الأقدم بأسماء ملفات غير موجودة في المستودع، وبصمات ما بقي منها مغطاة بأسماء الملفات الحالية.
 - بعد البناء شغّل `npm run test:core` لتجربة API من خادم النسخة المجمّعة. اختبار المتصفح في `tests/decision-core-browser.py` ويتطلب Playwright وChromium. راجع `VERIFICATION_NEXT_CORE_AR.md` للنتائج.

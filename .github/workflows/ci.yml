@@ -19,8 +19,6 @@ jobs:
       # the code that runs; the trailing comment records the release each SHA is.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      # B24_SOURCE_SHA256SUMS is deliberately absent: it names files from an older
-      # core tree that is not in this repository. Reconcile or retire it, then add it.
       - name: Verify decision-core checksums
         working-directory: python
         run: |
