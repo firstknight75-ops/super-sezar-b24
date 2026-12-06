@@ -10,7 +10,8 @@ def owner_row(page):
 
 
 with sync_playwright() as pw:
-    page = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH", "/usr/bin/chromium"), args=["--no-sandbox"]).new_page()
+    browser = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH", "/usr/bin/chromium"), args=["--no-sandbox"])
+    page = browser.new_page()
     page.goto(ORIGIN)
     sign_in(page, "marwa.admin")
     page.goto(ORIGIN + "/settings")
@@ -29,6 +30,14 @@ with sync_playwright() as pw:
     expect(page.get_by_role("status")).to_contain_text("سُحبت صلاحية " + PERMISSION)
     expect(box).not_to_be_checked()
 
+    # The owner's own session loses that screen while the grant is revoked.
+    owner = browser.new_context().new_page()
+    owner.goto(ORIGIN)
+    sign_in(owner, "ceasar")
+    owner.goto(ORIGIN + "/workbench")
+    expect(owner.get_by_role("navigation", name="الشاشات")).to_be_visible()
+    expect(owner.get_by_role("button", name=PERMISSION, exact=True)).to_have_count(0)
+
     page.reload()
     owner_row(page).locator(".erp-user-head").click()
     expect(owner_row(page).get_by_label(PERMISSION, exact=True)).not_to_be_checked()
@@ -36,6 +45,8 @@ with sync_playwright() as pw:
     expect(page.get_by_role("status")).to_contain_text("مُنحت صلاحية " + PERMISSION)
     expect(owner_row(page).get_by_label(PERMISSION, exact=True)).to_be_checked()
     expect(page.locator(".erp-audit")).to_contain_text("منح " + PERMISSION)
+    owner.reload()
+    expect(owner.get_by_role("button", name=PERMISSION, exact=True)).to_be_visible()
 
     me = page.locator("article.erp-user").filter(has_text="marwa.admin")
     me.locator(".erp-user-head").click()
