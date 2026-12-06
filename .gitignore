@@ -32,6 +32,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# host-specific values rendered into deploy/sezar-backup.service
+/deploy/sezar-backup.env
 
 # vercel
 .vercel

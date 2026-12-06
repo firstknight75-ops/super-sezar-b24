@@ -39,10 +39,18 @@ node scripts/commercial-backup.mjs restore /srv/sezar/backups/before-release /sr
 
 ### النسخ المجدول
 
-الوحدتان `deploy/sezar-backup.service` و`deploy/sezar-backup.timer` تنفذان النسخ كل ليلة الساعة 02:15 بتوقيت الخادم مع تأخير عشوائي حتى 20 دقيقة، وتكتبان مجلدًا لكل ليلة باسم `YYYYMMDDTHHMMSS` بعد التحقق من البصمات وسلامة القاعدتين. عدّل مسارات التثبيت والمستخدم داخلهما قبل التثبيت:
+الوحدتان `deploy/sezar-backup.service` (المولّدة من `deploy/sezar-backup.service.in`) و`deploy/sezar-backup.timer` تنفذان النسخ كل ليلة الساعة 02:15 بتوقيت الخادم مع تأخير عشوائي حتى 20 دقيقة، وتكتبان مجلدًا لكل ليلة باسم `YYYYMMDDTHHMMSS` بعد التحقق من البصمات وسلامة القاعدتين. مسارات التثبيت وحساب الخدمة في ملف إعداد واحد بدل كتابتها داخل الوحدة:
 
 ```sh
-sudo cp deploy/sezar-backup.service deploy/sezar-backup.timer /etc/systemd/system/
+cp deploy/sezar-backup.env.example deploy/sezar-backup.env
+"${EDITOR:-vi}" deploy/sezar-backup.env   # SEZAR_BACKUP_USER وGROUP وAPP_DIR وDATA_DIR وBACKUP_DIR وNODE
+```
+
+لا يقبل systemd متغيرات البيئة داخل `User=` و`Group=` و`WorkingDirectory=`، لذلك يقرأ `deploy/install-backup-units.sh` ملف الإعداد ويكتب القيم داخل الوحدة:
+
+```sh
+DESTDIR=/tmp/sezar-units deploy/install-backup-units.sh   # معاينة الناتج دون تثبيت
+sudo deploy/install-backup-units.sh
 sudo systemctl daemon-reload
 sudo systemctl enable --now sezar-backup.timer
 systemctl list-timers sezar-backup.timer
@@ -50,4 +58,4 @@ sudo systemctl start sezar-backup.service   # تجربة فورية، ثم اف�
 sudo journalctl -u sezar-backup.service -n 20
 ```
 
-احتفظ بنسخة أسبوعية خارج الخادم واحذف الأقدم من 30 يومًا بجدولة منفصلة: `find /srv/sezar/backups -maxdepth 1 -type d -mtime +30 -exec rm -rf {} +`. النسخة لا تفيد قبل تجربة استعادة: نفّذ `restore` إلى مجلد جديد كل ربع سنة وراجع الجاهزية كما في الأعلى.
+احتفظ بنسخة أسبوعية خارج الخادم واحذف الأقدم من 30 يومًا بجدولة منفصلة: `find "$SEZAR_BACKUP_DIR" -maxdepth 1 -type d -mtime +30 -exec rm -rf {} +` بعد تحميل ملف الإعداد. النسخة لا تفيد قبل تجربة استعادة: نفّذ `restore` إلى مجلد جديد كل ربع سنة وراجع الجاهزية كما في الأعلى.
