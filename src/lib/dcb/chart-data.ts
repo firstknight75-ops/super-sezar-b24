@@ -10,7 +10,7 @@ import {
   cityTotalSales,
   cityTotalCustomers,
 } from "./data";
-import { palette } from "./chart-theme";
+import { palette } from "../chart-theme";
 
 export { cityStats, cityTotalSales, cityTotalCustomers };
 

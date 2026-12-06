@@ -5,7 +5,7 @@ import {
   Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line,
   Pie, PieChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis,
 } from "recharts";
-import {axisProps, gridProps, palette} from "@/components/cycle/chart-theme";
+import {axisProps, gridProps, palette} from "@/lib/chart-theme";
 import {age, cities, daysFrom, loss, topics, terminal, type Case} from "@/lib/cycle/domain";
 
 const nf = new Intl.NumberFormat("ar-IQ", {maximumFractionDigits: 1});

@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 
-import { axisProps, gridProps, palette } from "@/lib/dcb/chart-theme";
+import { axisProps, gridProps, palette } from "@/lib/chart-theme";
 
 const format = new Intl.NumberFormat("ar-IQ", { maximumFractionDigits: 2 });
 export type BarItem = {
