@@ -3,6 +3,8 @@ import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { permissionLabels, permissionPresets, seedUsers } from "@/lib/access/seed";
+import { CycleError } from "@/lib/cycle/actions";
+import { TransitionRejection } from "@/lib/cycle/transitions";
 import type { AppUser, PermissionKey, Role } from "@/lib/dcb/types";
 import { allowed, canManage, isGrantable } from "./policy";
 
@@ -136,15 +138,62 @@ export function requirePrincipal(request: Request, permission?: PermissionKey) {
   if(request.method==="POST")throttle(user,new URL(request.url).pathname);
   return user;
 }
-export function respond(data: unknown, status = 200, headers: HeadersInit = {}) {
+function isRespondOptions(value: unknown): value is { requestId?: string; headers?: HeadersInit } {
+  if (!value || typeof value !== "object" || value instanceof Headers) return false;
+  const keys = Object.keys(value);
+  return keys.length > 0 && keys.every(key => key === "requestId" || key === "headers");
+}
+function requestIdFromHeaders(headers: HeadersInit): string | undefined {
+  if (headers instanceof Headers) return headers.get("X-Request-ID") ?? undefined;
+  if (Array.isArray(headers)) {
+    const found = headers.find(([key]) => String(key).toLowerCase() === "x-request-id");
+    return found ? String(found[1]) : undefined;
+  }
+  const record = headers as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (key.toLowerCase() === "x-request-id") return String(record[key]);
+  }
+  return undefined;
+}
+export function respond(data: unknown, status = 200, third?: HeadersInit | { requestId?: string; headers?: HeadersInit }, fourth?: { requestId?: string }) {
+  let headers: HeadersInit = {};
+  let requestId: string | undefined;
+  if (isRespondOptions(third)) {
+    requestId = third.requestId;
+    headers = third.headers ?? {};
+  } else if (third) {
+    headers = third as HeadersInit;
+    requestId = fourth?.requestId;
+  }
+  const resolvedId = requestId ?? requestIdFromHeaders(headers) ?? randomUUID();
   const all = new Headers(headers);
   all.set("Cache-Control", "no-store");
+  all.set("X-Request-ID", resolvedId);
   return Response.json(data, { status, headers: all });
 }
+function isHttpError(error: unknown): error is AccessError | CycleError | TransitionRejection {
+  return error instanceof AccessError || error instanceof CycleError || error instanceof TransitionRejection;
+}
+function isSqliteBusy(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const extra = error as { errcode?: unknown; errstr?: unknown; message?: unknown };
+  const primary = typeof extra.errcode === "number" ? (extra.errcode & 0xff) : null;
+  if (primary === 5 || primary === 6) return true;
+  const text = `${extra.message ?? ""} ${extra.errstr ?? ""}`.toLowerCase();
+  return text.includes("busy") || text.includes("locked");
+}
 export function failed(error: unknown) {
-  if (error instanceof AccessError) return respond({ error: error.message }, error.status);
-  console.error("Account service unavailable");
-  return respond({ error: "تعذّر الوصول إلى خدمة الحسابات." }, 503);
+  const requestId = randomUUID();
+  if (isHttpError(error)) {
+    console.error({ requestId, error: error.message, stack: error.stack });
+    return respond({ error: error.message }, error.status, { requestId });
+  }
+  if (isSqliteBusy(error)) {
+    console.error({ requestId, error: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined });
+    return respond({ error: "تعذّر الوصول إلى خدمة الحسابات.", retry: true }, 503, { "Retry-After": "1", "X-Request-ID": requestId }, { requestId });
+  }
+  console.error({ requestId, error: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined });
+  return respond({ error: "تعذر إكمال الطلب.", requestId }, 500, { requestId });
 }
 export async function bodyOf(request: Request, maxBytes=16384) {
   if (request.headers.get("sec-fetch-site") === "cross-site") throw new AccessError(403, "افتح سيزار لإرسال الطلب.");
