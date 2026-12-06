@@ -2,6 +2,7 @@ import {actionPermission,effectiveCycleRole} from "@/lib/access/cycle-commands";
 import { AccessError, executionAccount, findSalesAccount, bodyOf, failed, requirePrincipal, respond } from "@/lib/access/server";
 import { allowed, assignedSales, caseReadKeys, mayReadCase } from "@/lib/access/policy";
 import { CycleError } from "@/lib/cycle/actions";
+import { TransitionRejection } from "@/lib/cycle/transitions";
 import { readState, transact } from "@/lib/cycle/repository";
 import type { AppUser } from "@/lib/dcb/types";
 
@@ -70,13 +71,9 @@ export async function POST(request: Request) {
     if(data.action==="finance-review"&&user.role!=="finance")throw new AccessError(403,"المراجعة من اختصاص المالية.");
     const role = effectiveCycleRole(user,key,data);
     if (!role) throw new AccessError(403, "هذا الإجراء خارج مسؤوليات دور الحساب.");
-    if(data.action==="proof"){
-      const task=readState().cases.find(item=>item.id===data.id)?.tasks.find(item=>item.role===role);
-      if(task?.ownerId&&task.ownerId!==user.id&&(role!=="sales"||process.env.SEZAR_COMMERCIAL==="1"))
-        throw new AccessError(403,"الإثبات من صلاحية الحساب المكلّف بهذه المهمة.");
-    }
     return respond(visible(user, transact({ ...data, role, actorLabel: user.name, accountId: user.id, authorization:{accountId:user.id,accountRole:user.role,effectiveRole:role,permission:key,cities:user.cities??[],requestId:data.request} })));
   } catch (error) {
+    if (error instanceof TransitionRejection) return respond({ error: error.message }, error.status);
     if (error instanceof CycleError) return respond({ error: error.message }, error.status);
     return failed(error);
   }

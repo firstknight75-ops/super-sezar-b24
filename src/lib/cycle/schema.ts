@@ -122,7 +122,7 @@ CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE case_metrics(case_id TEXT NOT NULL REFERENCES cases(id), date TEXT NOT NULL, value REAL NOT NULL, source TEXT NOT NULL, PRIMARY KEY(case_id,date));
 CREATE TABLE detections(id TEXT PRIMARY KEY, topic TEXT NOT NULL, subject TEXT NOT NULL, date TEXT NOT NULL, source TEXT NOT NULL, baseline REAL NOT NULL, actual REAL NOT NULL, case_id TEXT NOT NULL REFERENCES cases(id), UNIQUE(topic,subject,date));
 CREATE TABLE scenario_inputs(case_id TEXT REFERENCES cases(id), operation TEXT, source TEXT NOT NULL, input TEXT NOT NULL, PRIMARY KEY(case_id,operation));
-CREATE UNIQUE INDEX active_subject ON cases(topic,subjectId) WHERE subjectId IS NOT NULL AND stage NOT IN ('closed','rejected');
+CREATE UNIQUE INDEX active_subject ON cases(topic,subjectId,city,zone) WHERE subjectId IS NOT NULL AND stage NOT IN ('closed','rejected');
 `;
 export const columns = {
   "cases": [

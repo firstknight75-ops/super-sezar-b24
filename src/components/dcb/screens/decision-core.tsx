@@ -141,8 +141,10 @@ function readForm(operation: CoreOperation, fields: FormData, count: number, arr
       cost: amount(`cost-${i}`), eta_days: amount(`eta-${i}`),
     }));
     const weight = amount("weight");
-    const economics = ["donor-stock", "donor-demand", "donor-margin", "donor-source"].some(name => str(name))
-      ? {available_stock:amount("donor-stock"),demand:amount("donor-demand"),margin:amount("donor-margin"),source:str("donor-source")}
+    const donorNumbers = ["donor-stock", "donor-demand", "donor-margin"].map(str);
+    const economics = donorNumbers.every(value => value !== "")
+      ? {available_stock:amount("donor-stock"),demand:amount("donor-demand"),margin:amount("donor-margin"),
+        source:str("donor-source") || "فرضية تقدير من المستخدم"}
       : undefined;
     return {
       donors: [{ warehouse: giver, product, units: amount("available"), economics }],
@@ -213,11 +215,12 @@ function Editor({ operation, caseReference }: { operation: CoreOperation; caseRe
       <label>محلّل بديل التحويل
         <select name="backend" className={fieldClass}><option value="highs">HiGHS</option><option value="gurobi">Gurobi · اختياري</option></select>
       </label>
+      <p className="text-sm text-stone-600">القيم الابتدائية توضيحية؛ استبدلها ببيانات القضية قبل استخدام النتيجة.</p>
       <fieldset className={formClass}><legend>النطاق والمراجع</legend>
-        {comparisonReferences.map(([key,label])=><Field key={key} name={key} label={label} type="text"/>)}
+        {comparisonReferences.map(([key,label,value])=><Field key={key} name={key} label={label} type="text" value={value}/>)}
       </fieldset>
       {comparisonGroups.map(group=><fieldset className={formClass} key={group.title}><legend>{group.title}</legend>
-        {group.fields.map(([key,label])=><Field key={key} name={key} label={label} min={key==="horizon_days"?1:0}/>)}
+        {group.fields.map(([key,label,value])=><Field key={key} name={key} label={label} value={value} min={key==="horizon_days"?1:0}/>)}
       </fieldset>)}
     </>}
     {operation === "transfer" && <>
@@ -233,7 +236,7 @@ function Editor({ operation, caseReference }: { operation: CoreOperation; caseRe
       </div>
       <details className="cc-details">
         <summary>فاقد مساهمة المستودع المانح</summary>
-        <p>أدخل الحقول الأربعة لحساب الأثر. استخدم طلب المانح ورصيده المؤهل في الفترة نفسها التي بُنيت عليها حاجة المستقبِل.</p>
+        <p>يُحسب الأثر عند إدخال الحقول الرقمية الثلاثة، والمرجع اختياري. استخدم طلب المانح ورصيده المؤهل في الفترة نفسها التي بُنيت عليها حاجة المستقبِل.</p>
         <div className={formClass}>
           <Field name="donor-stock" label="رصيد المانح المؤهل للفترة (وحدة)" optional />
           <Field name="donor-demand" label="طلب المانح المتوقع في الفترة (وحدة)" optional />
@@ -359,7 +362,7 @@ function CalculationForm({ operation, count, arrivals, caseReference, children }
       {busy&&checkpoint&&<p role="status">الخطة المتحققة حتى التكرار {checkpoint.iterations} · الكلفة {show(checkpoint.total_cost)} · {checkpoint.moves.map(m=>m.from+" ← "+m.to+" ("+m.units+")").join("، ")}</p>}
       <p className="mb-3 text-sm leading-7 text-stone-600">{arithmeticHint[operation]}</p>
       <form className="space-y-4" onSubmit={submit}>
-        <Field name="ref" label="مرجع المدخلات" type="text" value={caseReference} />
+        <Field name="ref" label="مرجع المدخلات" type="text" value={caseReference || "مصدر غير موثق (إدخال يدوي)"} />
         {children}
         <div className="flex flex-wrap gap-2">
           <button className="rounded-lg bg-brand-700 hover:bg-brand-800 px-4 py-2 text-sm font-bold text-white disabled:opacity-50" disabled={busy} type="submit">

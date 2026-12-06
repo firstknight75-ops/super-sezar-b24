@@ -20,7 +20,7 @@ const strategyMetric=z.object({
   baseline:value,target:value,
   departments:z.array(departments).max(6).optional(),
   source:z.discriminatedUnion("mode",[
-    z.object({mode:z.literal("manual"),unit:label,actual:value.nullable(),day:day.nullable(),reference:z.string().trim().max(180)}),
+    z.object({mode:z.literal("manual"),unit:label,actual:value.nullable(),day:day.nullable(),reference:z.string().trim().max(180),libraryId:z.string().trim().max(180).optional()}),
     z.object({mode:z.literal("monthly"),metric:z.enum(["units","revenue","expense"]),
       month:z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),branch:z.string().trim().max(180),product:z.string().trim().max(180)}),
   ]),

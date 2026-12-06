@@ -5,14 +5,17 @@ import type { AppUser } from "@/lib/dcb/types";
 import { finalWindow, measurementValue } from "./domain";
 import { db, readState } from "./repository";
 import type { StrategyDocument } from "./strategy";
+import { impactBasisInput } from "./strategy-portfolio";
 
 export const impactInput=z.object({
   workId:z.string().uuid(), fundingId:z.string().uuid(), caseId:z.string().trim().min(1).max(180),
   rationale:z.string().trim().min(12).max(600),
-});
+  share:z.number().gt(0).lte(1), basis:impactBasisInput,
+}).refine(item=>item.basis!=="direct"||item.share===1,{path:["share"],
+  message:"الأثر الكامل المنسوب مباشرة يعني نسبة 1."});
 type Funding={id:string;title:string;krId:string;workId:string};
 type Impact={
-  caseId:string;workId:string;fundingId:string;reference:string;impact:number;endDay:string;rationale:string;
+  caseId:string;workId:string;fundingId:string;krId:string;reference:string;impact:number;share:number;basis:string;endDay:string;rationale:string;
 };
 
 export function acceptedFunding():Funding[]{
@@ -22,15 +25,15 @@ export function acceptedFunding():Funding[]{
 }
 
 export function fundedImpact(user:AppUser){
-  const impacts=db().prepare(`SELECT case_id AS caseId,work_id AS workId,funding_id AS fundingId,
-    reference,impact,end_day AS endDay,rationale FROM funded_case_impact ORDER BY end_day DESC`).all() as Impact[];
+  const impacts=db().prepare(`SELECT case_id AS caseId,work_id AS workId,funding_id AS fundingId,kr_id AS krId,
+    reference,impact,share,basis,end_day AS endDay,rationale FROM funded_case_impact ORDER BY end_day DESC`).all() as Impact[];
   if(!impacts.length)return impacts;
   const visible=new Set(readState().cases.filter(record=>mayReadCase(user,record)).map(record=>record.id));
   return impacts.filter(item=>visible.has(item.caseId));
 }
 
 export function recordFundedImpact(user:AppUser,input:z.infer<typeof impactInput>,document:StrategyDocument){
-  const {caseId,workId,fundingId,rationale}=input;
+  const {caseId,workId,fundingId,rationale,share,basis}=input;
   const state=readState();
   const record=state.cases.find(item=>item.id===caseId&&mayReadCase(user,item));
   const measure=record?.measures.at(-1);
@@ -57,9 +60,10 @@ export function recordFundedImpact(user:AppUser,input:z.infer<typeof impactInput
     if(!d.prepare(`SELECT 1 FROM source_evidence WHERE case_id=? AND kind='measure'
       AND reference=? AND actual=?`).get(record.id,measure.source,measure.actual))
       throw new AccessError(422,"مرجع القياس المستقل غير مسجل للقضية.");
-    const result=d.prepare(`INSERT INTO funded_case_impact VALUES (?,?,?,?,?,?,?,?,?,?)
-      ON CONFLICT DO NOTHING`).run(record.id,measure.source,workId,work.resultId,fundingId,
-      measurementValue(record,measure.actual),end,rationale,user.id,new Date().toISOString());
+    const result=d.prepare(`INSERT INTO funded_case_impact
+      (case_id,reference,work_id,kr_id,funding_id,impact,end_day,share,basis,rationale,actor,at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`).run(record.id,measure.source,workId,work.resultId,
+      fundingId,measurementValue(record,measure.actual),end,share,basis,rationale,user.id,new Date().toISOString());
     if(!result.changes)throw new AccessError(409,"سبق إسناد هذه القضية أو دليلها إلى عمل ممول.");
     d.exec("COMMIT");
   }finally{if(d.isTransaction)d.exec("ROLLBACK");}

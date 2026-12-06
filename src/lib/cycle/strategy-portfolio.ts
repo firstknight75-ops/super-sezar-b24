@@ -7,6 +7,16 @@ export const distributionDepartments={
 export type DistributionDepartment=keyof typeof distributionDepartments;
 export const departments=z.enum(["warehouse","logistics","sales","service","purchasing","finance"]);
 export const workKinds={programme:"برنامج",project:"مشروع",initiative:"مبادرة"} as const;
+// نسبة الأثر المنسوب للعمل على القضية. القيمة القديمة legacy للسجلات التي سبقت إضافة النسبة.
+export const impactBasisInput=z.enum(["direct","shared","allocated","estimated"]);
+export type ImpactBasis=z.infer<typeof impactBasisInput>|"legacy";
+export const impactBasisLabels:Record<ImpactBasis,string>={
+  direct:"أثر كامل منسوب لهذا العمل",
+  shared:"نتيجة مشتركة بين عدة أعمال",
+  allocated:"توزيع نسبي بحسب مساهمة موثقة",
+  estimated:"تقدير موثق بلا قياس مباشر",
+  legacy:"غير مذكور (سجل سابق)",
+};
 
 export const distributionLibrary=[
   {id:"units-hour",area:"مركز التوزيع",title:"الوحدات لكل ساعة عمل",unit:"وحدة/ساعة",direction:"increase",teams:["warehouse"]},

@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import {useEffect,useState,type FormEvent} from "react";
 import {PortfolioScreen} from "./strategy-portfolio";
-import {distributionDepartments,distributionLibrary,type DistributionDepartment} from "@/lib/cycle/strategy-portfolio";
+import {distributionDepartments,distributionLibrary,impactBasisLabels,type DistributionDepartment,type ImpactBasis} from "@/lib/cycle/strategy-portfolio";
 import type {StrategyView} from "@/app/api/strategy/route";
 import {linkedMetrics,ragLabels,type Progress,type StrategyDocument,type StrategyMetric,type StrategyObjective} from "@/lib/cycle/strategy";
 
@@ -65,7 +66,7 @@ function ObjectiveEditor({item,onChange,onRemove}:{item:StrategyObjective;onChan
   function addMetric(kind:StrategyMetric["kind"],template?:typeof distributionLibrary[number]){
     change({metrics:[...item.metrics,{id:crypto.randomUUID(),title:template?.title??"",kind,direction:template?.direction??"increase",baseline:NaN,target:NaN,
       departments:template?[...template.teams]:undefined,
-      source:{mode:"manual",unit:template?.unit??"",actual:null,day:null,reference:""}}]});
+      source:{mode:"manual",unit:template?.unit??"",actual:null,day:null,reference:"",libraryId:template?.id}}]});
   }
   return <fieldset className="cc-panel">
     <legend>{item.title||"هدف استراتيجي جديد"}</legend>
@@ -91,6 +92,34 @@ function ObjectiveEditor({item,onChange,onRemove}:{item:StrategyObjective;onChan
       <button type="button" className="cc-btn cc-btn-secondary" onClick={onRemove}>إزالة الهدف من المسودة</button>
     </div>
   </fieldset>;
+}
+
+type ResultMetric=StrategyView["objectives"][number]["metrics"][number];
+
+function Attribution({metric,data}:{metric:ResultMetric;data:StrategyView}){
+  const rows=data.caseImpact.filter(row=>row.krId===metric.id);
+  if(!rows.length)return null;
+  const titles=new Map((data.document.portfolio?.work??[]).map(item=>[item.id,item.title]));
+  const attributed=rows.reduce((sum,row)=>sum+row.impact*row.share,0);
+  const movement=metric.reading.actual===null?null:
+    (metric.reading.actual-metric.baseline)*(metric.direction==="increase"?1:-1);
+  return <details className="cc-details" open>
+    <summary>الأثر المنسوب إلى {metric.title}: {format.format(attributed)} {metric.reading.unit}</summary>
+    <div className="overflow-x-auto">
+      <table className="sezar-table"><thead><tr>
+        {["العمل المموّل","الأثر المسجّل","النسبة","المنسوب","أساس النسبة","القضية والدليل"].map(label=><th key={label} scope="col">{label}</th>)}
+      </tr></thead><tbody>{rows.map(row=><tr key={row.caseId}>
+        <th scope="row">{titles.get(row.workId)??row.workId}</th>
+        <td>{format.format(row.impact)}</td><td>{format.format(row.share*100)}٪</td>
+        <td>{format.format(row.impact*row.share)}</td>
+        <td>{impactBasisLabels[row.basis as ImpactBasis]??row.basis}</td>
+        <td><Link href={"/cases/"+encodeURIComponent(row.caseId)}>{row.caseId}</Link> · {row.reference} · <bdi>{row.endDay}</bdi></td>
+      </tr>)}</tbody></table>
+    </div>
+    <p>حركة المؤشر الفعلية {movement===null?"غير متاحة":format.format(movement)} {metric.reading.unit} · المنسوب {format.format(attributed)}
+      {" · غير منسوب "}{movement===null?"—":format.format(movement-attributed)}
+      {movement!==null&&attributed>movement&&attributed>0?" · تنبيه: الأثر المنسوب يتجاوز الحركة الفعلية.":""}</p>
+  </details>;
 }
 
 export function StrategyScreen(){
@@ -174,7 +203,16 @@ export function StrategyScreen(){
           <table className="sezar-table"><thead><tr>
             {["القياس","النوع","الأساس","المستهدف","الفعلي","التقدّم","الحالة","المصدر"].map(label=><th key={label} scope="col">{label}</th>)}
           </tr></thead><tbody>{item.metrics.map(metric=><tr key={metric.id}>
-            <th scope="row">{metric.title}</th><td>{metric.kind==="kr"?"نتيجة رئيسية":"مؤشر أداء"}</td>
+            <th scope="row">{metric.title}{(() => {
+      const src = metric.source;
+    const lid = src.mode === "manual" ? src.libraryId : undefined;
+    const lib = lid ? distributionLibrary.find(x => x.id === lid) : undefined;
+      if (!lib) return null;
+      return <span className="block cc-muted" title="من مكتبة التوزيع" style={{fontSize:"0.8em",marginTop:"0.25rem"}}>
+        <span aria-hidden="true">{lib.direction === "increase" ? "↑" : "↓"}</span>{" "}
+        {lib.area} · {lib.teams.map(t => distributionDepartments[t]).join("، ")}
+      </span>;
+    })()}</th><td>{metric.kind==="kr"?"نتيجة رئيسية":"مؤشر أداء"}</td>
             <td>{show(metric.baseline)}</td><td>{show(metric.target)}</td>
             <td>{show(metric.reading.actual)} {metric.reading.unit}</td>
             <td>{show(metric.progress.percent)}{metric.progress.percent!==null?"٪":""}</td>
@@ -183,6 +221,7 @@ export function StrategyScreen(){
               {metric.source.mode==="monthly"&&<small className="block">{metric.source.month} · {metric.source.branch||"جميع الفروع"} · {metric.source.product||"جميع الأصناف"}</small>}</td>
           </tr>)}</tbody></table>
         </div>}
+        {item.metrics.filter(metric=>metric.kind==="kr").map(metric=><Attribution key={metric.id} metric={metric} data={data}/>)}
       </article>)}
       {filter!=="all"&&!data.objectives.some(item=>item.progress.rag===filter)&&<p>لا توجد أهداف بهذه الحالة.</p>}
       <PortfolioScreen key={data.version} data={data} onSaved={setData} onReload={()=>setAttempt(value=>value+1)}/>

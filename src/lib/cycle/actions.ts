@@ -1,5 +1,6 @@
 import {validDecisionIQD} from "./money";
-import {schedule,finalWindow, daysFrom, measureMet, roles, type Case, type Role, type State } from "./domain";
+import {schedule,finalWindow, daysFrom, measureMet, roles, terminal, type Case, type Role, type State } from "./domain";
+import { findTransition, TransitionRejection, type CaseAction } from "./transitions";
 
 export class CycleError extends Error {
   constructor(public status:number, message:string) { super(message); }
@@ -16,6 +17,9 @@ function integer(value:unknown, max:number) {
   return value;
 }
 function only(role:Role,allowed:Role) { need(role===allowed,`الإجراء من اختصاص ${roles[allowed].label} في العرض.`,403); }
+function reject(caseId:string,actor:string,action:string,fromStage:State["cases"][number]["stage"],reason:"wrong-stage"|"wrong-role"|"guard-failed"|"version-conflict",status:number,message:string):never {
+  throw new TransitionRejection({caseId,actor,action,fromStage,reason},status,message);
+}
 
 function event(c:Case,actor:string,at:string,action:string,detail:string) {
   c.log.push({actor,at,action,note:detail}); c.version++;
@@ -52,15 +56,19 @@ export function apply(state:State, command:Record<string,unknown>,today:string,a
   } else {
     const c=state.cases.find(x=>x.id===command.id);
     need(c,"القضية غير موجودة.",404);
-    need(c.version===command.version,"تغيرت القضية. حدّثها قبل إرسال الإجراء.",409);
+    const caseId=String(command.id);
+    const accountId=typeof command.accountId==="string"?command.accountId:"";
+    if(c.version!==command.version) reject(caseId,actor,action,c.stage,"version-conflict",409,"تغيرت القضية. حدّثها قبل إرسال الإجراء.");
+    const transition=findTransition(action as CaseAction,c.stage);
+    if(!transition) reject(caseId,actor,action,c.stage,"wrong-stage",409,"الإجراء غير مسموح في هذه المرحلة.");
+    if(!transition.roles(actor,accountId,c)) reject(caseId,actor,action,c.stage,"wrong-role",403,"لا تملك صلاحية هذا الإجراء.");
     if(action==="request-opinion"){
-      only(actor,"gm");need(c.stage==="proposed","خرجت القضية من مرحلة المراجعة.",409);
+      need(c.stage==="proposed","خرجت القضية من مرحلة المراجعة.",409);
       event(c,actorName,at,"طلب رأي المالية",note(command.note,"سؤال المالك"));
     } else if(action==="finance-review"){
       need(c.stage==="proposed","انتهت مراجعة المقترح.",409);
       event(c,actorName,at,"رأي المالية",note(command.note,"الرأي المالي"));
     } else if(action==="approve"||action==="reject"||action==="change"){
-      only(actor,"gm");
       need(c.stage==="proposed","القضية خرجت من مرحلة المراجعة.",409);
       if(action==="approve") {
         if(c.offer) need(!state.cases.some(prior=>prior.id!==c.id&&prior.stage==="closed"&&prior.city===c.city&&prior.product===c.product&&prior.offer?.channel===c.offer?.channel&&prior.measures.length&&prior.measures.at(-1)!.actual<prior.budget),"هناك عرض مماثل انتهى بخسارة. عدّل الاستهداف قبل الاعتماد.");
@@ -72,14 +80,13 @@ export function apply(state:State, command:Record<string,unknown>,today:string,a
         c.plan=note(command.note,"الخطة المعدلة");event(c,actorName,at,"تعديل الخطة",c.plan);
       }
     } else if(action==="assign") {
-      only(actor,"gm");
       need(c.stage==="approved","اعتمد الخطة أولاً.",409);
       const entries=command.tasks;
       need(Array.isArray(entries)&&entries.length===c.tasks.length,"حدّد مكلفاً وموعداً لكل إجراء.");
       for(const task of c.tasks) {
         const t=entries.find(x=>x?.role===task.role);
         task.owner=note(t?.owner,"اسم المكلف");
-        task.ownerId=typeof t?.ownerId==="string"?t.ownerId:undefined;
+        task.ownerId=typeof t?.ownerId==="string"?t?.ownerId:undefined;
         need(task.owner.length<=90,"اسم المكلف يتجاوز 90 محرفاً.");
         const due=t?.due;
         need(typeof due==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(due)&&due>=today&&due<=daysFrom(today,90),"موعد التكليف يجب أن يقع خلال 90 يوماً قادمة.");
@@ -91,22 +98,26 @@ export function apply(state:State, command:Record<string,unknown>,today:string,a
     } else if(action==="proof") {
       need(c.stage==="assigned","لا توجد مهمة مفتوحة لإثبات التنفيذ.",409);
       const task=c.tasks.find(x=>x.role===actor);
-      need(task&&!task.proof,"أُثبت تنفيذ هذا الإجراء من قبل.",409);
+      if(!task||task.proof) reject(caseId,actor,action,c.stage,"guard-failed",409,"أُثبت تنفيذ هذا الإجراء من قبل.");
+      // task-ownership (moved from route)
+      if(task.ownerId&&task.ownerId!==accountId&&(actor!=="sales"||process.env.SEZAR_COMMERCIAL==="1"))
+        reject(caseId,actor,action,c.stage,"wrong-role",403,"الإثبات من صلاحية الحساب المكلّف بهذه المهمة.");
       const ref=note(command.source,"مرجع التنفيذ");
-      need(!state.cases.some(item=>item.tasks.some(t=>t.proof===ref)||item.measures.some(m=>m.source===ref)),"استُخدم هذا المرجع سابقاً.");
+      if(state.cases.some(item=>item.tasks.some(t=>t.proof===ref)||item.measures.some(m=>m.source===ref)))
+        reject(caseId,actor,action,c.stage,"guard-failed",409,"استُستخدم هذا المرجع سابقاً.");
       task.proof=ref;task.completedAt=today;
       if(c.tasks.every(x=>x.proof))c.stage="impact";
       event(c,actorName,at,"إثبات التنفيذ",task.proof);
     } else if(action==="measure") {
-      only(actor,"gm");
       need(c.stage==="impact"&&c.measurementStart,"أكمل التنفيذ قبل قياس الأثر.",409);
       const offset=command.offset;
       need(typeof offset==="number"&&schedule(c).includes(offset),"نافذة القياس غير صالحة.");
-      need(today>=daysFrom(c.measurementStart,offset),"يوم القياس لم يحن بعد.",409);
+      if(!(today>=daysFrom(c.measurementStart,offset))) reject(caseId,actor,action,c.stage,"guard-failed",409,"يوم القياس لم يحن بعد.");
       const prev=c.measures.at(-1);
-      need(!prev||offset>prev.offset,"اختر نافذة أحدث من القياس المسجل.",409);
+      if(prev&&!(offset>prev.offset)) reject(caseId,actor,action,c.stage,"guard-failed",409,"اختر نافذة أحدث من القياس المسجل.");
       const source=note(command.source,"مرجع دليل الأثر");
-      need(!state.cases.some(item=>item.tasks.some(t=>t.proof===source)||item.measures.some(m=>m.source===source)),"استخدم مرجع قياس مستقل وغير مكرر.");
+      if(state.cases.some(item=>item.tasks.some(t=>t.proof===source)||item.measures.some(m=>m.source===source)))
+        reject(caseId,actor,action,c.stage,"guard-failed",409,"استخدم مرجع قياس مستقل وغير مكرر.");
       const min=c.approval?.operation==="case_lab"?-1e13:0;
       need(validDecisionIQD(command.actual,min),"راجع قيمة الأثر المسجلة.");
       const actual=command.actual;
@@ -118,7 +129,6 @@ export function apply(state:State, command:Record<string,unknown>,today:string,a
         event(c,actorName,at,"الأثر دون المستهدف","أبقِ القضية مفتوحة وحدد دورة معالجة جديدة");
       }
     } else if(action==="retry") {
-      only(actor,"gm");
       need(c.stage==="impact"&&c.measures.at(-1)?.offset===finalWindow(c),"أكمل القياس النهائي أولاً.",409);
       const oldMeasures=c.measures.map(x=>`${x.offset}:${x.actual} (${x.source})`).join("، ");
       c.plan=note(command.note,"خطة التصحيح");
@@ -126,9 +136,15 @@ export function apply(state:State, command:Record<string,unknown>,today:string,a
       c.measures=[];c.tasks.forEach(task=>{delete task.proof;delete task.completedAt;});
       event(c,actorName,at,"فتح دورة تصحيح",oldMeasures+" | "+c.plan);
     } else if(action==="stop") {
-      only(actor,"gm");
       need(c.topic==="offer"&&(c.stage==="impact"||c.stage==="assigned"),"العرض غير جارٍ.",409);
       c.stage="rejected";event(c,actorName,at,"إيقاف العرض",note(command.note,"سبب الإيقاف"));
+    } else if(action==="set-period") {
+      need(actor==="gm"||(typeof command.accountId==="string"&&c.tasks.some(t=>t.ownerId===command.accountId)),"مدة الرصد من صلاحية مالك القضية أو الإدارة.",403);
+      need(!terminal(c),"القضية مغلقة؛ لا تُعدّل مدة رصدها.",409);
+      const days=command.periodDays;
+      need(typeof days==="number"&&Number.isInteger(days)&&days>=1&&days<=366,"حدّد مدة الرصد من 1 إلى 366 يوماً.");
+      c.periodDays=days;
+      event(c,actorName,at,"تثبيت مدة الرصد",`${days} يوماً · مدة رصد لا فترة موثّقة بتاريخ ومرجع`);
     } else throw new CycleError(422,"الإجراء غير معروف.");
   }
   state.requests[request]=encoded;

@@ -1,7 +1,7 @@
 "use client";
 import { create } from "zustand";
 import { toast } from "sonner";
-import type { AppUser, DeviationRule, ImportRun, ImportVerdict, PermissionKey, Role, TempRule } from "./types";
+import type { AppUser, DeviationRule, ImportVerdict, PermissionKey, Role, TempRule } from "./types";
 import {
   approvals as seedApprovals,
   discountRequests as seedDiscounts,
@@ -54,8 +54,6 @@ interface DcbStore {
   rules: DeviationRule[];
   tempRules: TempRule[];
   groupActions: Record<string, GroupAction>;
-  lastUpload: ImportRun | null;
-  importHistory: ImportRun[];
   lastSyncAt: string | null;
   decide: (id: string, decision: ApprovalState["decision"], title: string) => void;
   decideDiscount: (id: string, decision: "approved" | "rejected" | "forwarded", label: string) => void;
@@ -76,7 +74,6 @@ interface DcbStore {
   endTempRuleNow: (id: string, title: string) => void;
   removeTempRule: (id: string, title: string) => void;
   decideGroup: (id: string, action: GroupAction, title: string) => void;
-  runUpload: (run: ImportRun) => void;
   syncNow: (sourceName: string) => void;
   resetAll: () => void;
 }
@@ -90,8 +87,7 @@ export const useDcb = create<DcbStore>((set) => ({
     return {
       account, role: account?.role ?? "gm",
       ...(changed ? { filters: emptyFilters, approvalsState: {}, tasksState: {}, discountsState: {}, conflictDecision: null,
-        users: seedUsers, groupActions: {}, rules: defaultDeviationRules, tempRules: defaultTempRules, lastUpload: null,
-        importHistory: [], lastSyncAt: null } : {}),
+        users: seedUsers, groupActions: {}, rules: defaultDeviationRules, tempRules: defaultTempRules, lastSyncAt: null } : {}),
     };
   }),
   filters: emptyFilters,
@@ -140,8 +136,6 @@ export const useDcb = create<DcbStore>((set) => ({
   rules: defaultDeviationRules,
   tempRules: defaultTempRules,
   groupActions: {},
-  lastUpload: null,
-  importHistory: [],
   lastSyncAt: null,
   addUser: (name, username, role) => {
     const id = `U-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
@@ -285,17 +279,6 @@ export const useDcb = create<DcbStore>((set) => ({
         description: "مهمة باسم موحد لكل الأقسام — مندوب واحد يجمع ويوزع المبالغ على الديون بالأقدمية.",
       });
     else toast(`أبقيته تحت المراقبة: ${title}`, { description: "الملف الموحد يراقب آلياً — أي تأخر جديد يعيد الحالة للسلطة." });
-  },
-  runUpload: (run) => {
-    set((s) => ({ lastUpload: run, importHistory: [run, ...s.importHistory].slice(0, 10) }));
-    if (run.verdict === "rejected")
-      toast.error(`رُفض الاستيراد: ${run.fileName}`, { description: `${run.rejectReason} — لا شيء دخل النظام. صحّح الملف وأعد الرفع.` });
-    else if (run.verdict === "held")
-      toast.warning(`معلّق حتى التصحيح: ${run.fileName}`, { description: `${run.valid} صف مقبول و${run.rejected} في تقرير الأخطاء — لن يدخلا حتى تصحيح الإسناد.` });
-    else if (run.rejected > 0)
-      toast.success(`قُبل الملف مع رفض جزئي: ${run.fileName}`, { description: `${run.valid} صف مقبول، ${run.rejected} مرفوض — ${run.rejectReason}` });
-    else
-      toast.success(`قُبل الملف: ${run.fileName}`, { description: `${run.rows} صف — تقرير التحكم سليم. التغذية تحدّثت فوراً.` });
   },
   syncNow: (sourceName) => {
     const at = new Date().toLocaleTimeString("ar-IQ", { hour: "2-digit", minute: "2-digit" });
