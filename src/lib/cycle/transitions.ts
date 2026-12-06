@@ -1,5 +1,5 @@
-import type { Case, Role, Stage } from "./domain.ts";
-import { terminal } from "./domain.ts";
+import type { Case, Role, Stage } from "./domain";
+import { terminal } from "./domain";
 
 export type CaseAction =
   | "request-opinion" | "finance-review" | "approve" | "reject"
@@ -10,14 +10,12 @@ export type RejectionReason =
 
 export class TransitionRejection extends Error {
   public status: number;
-  public details: { caseId: string; actor: string; action: string; fromStage: Stage; reason: RejectionReason };
   constructor(
-    details: { caseId: string; actor: string; action: string; fromStage: Stage; reason: RejectionReason },
+    public details: { caseId: string; actor: string; action: string; fromStage: Stage; reason: RejectionReason },
     status: number,
     message: string,
   ) {
     super(message);
-    this.details = details;
     this.status = status;
   }
 }

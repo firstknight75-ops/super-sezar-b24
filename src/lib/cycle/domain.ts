@@ -1,6 +1,6 @@
-import type {contributionBridge} from "./case-lab-economics.ts";
-import {observationPolicy} from "./observation-policy.ts";
-import type {RunProvenance,ScenarioOrigin} from "./scenario-provenance.ts";
+import type {contributionBridge} from "./case-lab-economics";
+import {observationPolicy} from "./observation-policy";
+import type {RunProvenance,ScenarioOrigin} from "./scenario-provenance";
 export const roles = {
   gm:{label:"الإدارة", person:"رافد حسن"}, sales:{label:"المبيعات", person:"أحمد الساعدي"},
   finance:{label:"المالية", person:"المدير المالي"},

@@ -1,5 +1,5 @@
-import type { AppUser, PermissionKey, Role } from "../dcb/types.ts";
-import type { Case } from "../cycle/domain.ts";
+import type { AppUser, PermissionKey, Role } from "@/lib/dcb/types";
+import type { Case } from "@/lib/cycle/domain";
 
 export const ownersOnly: PermissionKey[] = ["pulse"];
 export function isGrantable(role: Role, key: PermissionKey) {

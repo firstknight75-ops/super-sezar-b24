@@ -2,9 +2,9 @@
 // Source of truth for labels and bootstrap accounts. DEMO-only dcb screens
 // keep their own copies in lib/dcb/data.ts (not deleted in this phase).
 
-import type { AppUser } from "../dcb/types.ts";
-import type { PermissionKey } from "../dcb/types.ts";
-import type { Role } from "../dcb/types.ts";
+import type { AppUser } from "@/lib/dcb/types";
+import type { PermissionKey } from "@/lib/dcb/types";
+import type { Role } from "@/lib/dcb/types";
 
 export const permissionLabels: Record<PermissionKey, string> = {
   pulse: "نبض الشركة",

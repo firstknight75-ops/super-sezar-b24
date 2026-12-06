@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { AccessError } from "../src/lib/access/server.ts";
-import { CycleError } from "../src/lib/cycle/actions.ts";
-import { failed, respond } from "../src/lib/access/server.ts";
+import { AccessError } from "../src/lib/access/server";
+import { CycleError } from "../src/lib/cycle/actions";
+import { failed, respond } from "../src/lib/access/server";
 
 test("error classification: CycleError→status, AccessError→status, SQLITE_BUSY→503+retry, unexpected→500+requestId, X-Request-ID everywhere", async () => {
   // CycleError → its status
@@ -23,7 +23,7 @@ test("error classification: CycleError→status, AccessError→status, SQLITE_BU
   }
   // SQLITE_BUSY (errcode primary 5) → 503 + retry + Retry-After:1
   {
-    const err = new Error("database is locked");
+    const err: any = new Error("database is locked");
     err.errcode = 5;
     err.errstr = "database is locked";
     const r = failed(err);

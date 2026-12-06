@@ -2,15 +2,14 @@ import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { permissionLabels, permissionPresets, seedUsers } from "./seed.ts";
-import { CycleError } from "../cycle/actions.ts";
-import { TransitionRejection } from "../cycle/transitions.ts";
-import type { AppUser, PermissionKey, Role } from "../dcb/types.ts";
-import { allowed, canManage, isGrantable } from "./policy.ts";
+import { permissionLabels, permissionPresets, seedUsers } from "@/lib/access/seed";
+import { CycleError } from "@/lib/cycle/actions";
+import { TransitionRejection } from "@/lib/cycle/transitions";
+import type { AppUser, PermissionKey, Role } from "@/lib/dcb/types";
+import { allowed, canManage, isGrantable } from "./policy";
 
 export class AccessError extends Error {
-  status: number;
-  constructor(status: number, message: string) { super(message); this.status = status; }
+  constructor(public status: number, message: string) { super(message); }
 }
 const sessionName = "sezar_session";
 const lifetime = 8 * 60 * 60;
