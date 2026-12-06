@@ -11,15 +11,18 @@ export const dynamic = "force-dynamic";
 
 function visible(user: AppUser, state: ReturnType<typeof readState>) {
   const canSeeLab=allowed(user,"core")||allowed(user,"approvals");
+  const cases=state.cases.filter(record => mayReadCase(user, record)).map(record=>{
+    if(canSeeLab)return record;
+    const runs=record.runs?.filter(run=>run.operation!=="case_lab");
+    if(record.approval?.operation!=="case_lab")return {...record,runs,labFollowup:undefined};
+    const {operation,approvedAt,budget,expected}=record.approval;
+    return {...record,runs,labFollowup:undefined,approval:{operation,approvedAt,budget,expected}};
+  });
+  const readable=new Set(cases.map(record=>record.id));
   return {
     ...state,
-    cases: state.cases.filter(record => mayReadCase(user, record)).map(record=>{
-      if(canSeeLab)return record;
-      const runs=record.runs?.filter(run=>run.operation!=="case_lab");
-      if(record.approval?.operation!=="case_lab")return {...record,runs,labFollowup:undefined};
-      const {operation,approvedAt,budget,expected}=record.approval;
-      return {...record,runs,labFollowup:undefined,approval:{operation,approvedAt,budget,expected}};
-    }),
+    cases,
+    notifications:(state.notifications??[]).filter(notice=>readable.has(notice.caseId)),
     visits: allowed(user, "reps") ? state.visits.filter(v=>!user.cities?.length||user.cities.includes(v.city)) : [],
   };
 }

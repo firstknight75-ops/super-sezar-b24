@@ -13,6 +13,8 @@ export const stages: Record<Stage,string> = {proposed:"بانتظار القرا
 export type Topic = "sales"|"stock"|"coverage"|"cash"|"offer";
 export const topics: Record<Topic,string> = {sales:"المبيعات",stock:"المخزون",coverage:"التغطية",cash:"التحصيل",offer:"العروض"};
 export type Task = {role:Role; action:string; owner:string;ownerId?:string; due:string; proof?:string; completedAt?:string};
+export type OverdueNotice = {id:string; caseId:string; taskSeq:number; role:Role; owner:string; action:string; due:string;
+  daysLate:number; level:1|2|3; createdAt:string; escalatedAt?:string; title:string};
 export type Proof = {label:string; metric:string; effect:number; source:string; basis:"documented"|"indicator"};
 export type Measure = {offset:number; actual:number; source:string; at:string; evidencePeriod?:{status:"documented";start:string;end:string;timezone:"Asia/Baghdad"}|{status:"missing-period"}};
 export type Event = {action:string; actor:string; at:string; note:string};
@@ -42,7 +44,7 @@ export type Case = {labFollowup?:CaseLabForecast;periodDays?:number; measurement
   offer?:{channel:string; increasedUnits:number; contributionUnit:number; directCost:number; discountCost:number; passed:number; sample:number}};
 export type Visit = {id:string; city:string; customer:string; debt:number; last:number; risk:number; value:number; rep:string;
   reason:string; script:string; assigned?:boolean; proof?:string; sold?:number; noSale?:string};
-export type State = {cases:Case[]; visits:Visit[]; requests:Record<string,string>};
+export type State = {cases:Case[]; visits:Visit[]; requests:Record<string,string>; notifications?:OverdueNotice[]};
 export const dateInBaghdad = (now:Date=new Date()) => new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Baghdad"}).format(now);
 export function daysFrom(from:string,count:number) {
   const d=new Date(from.slice(0,10)+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()+count);return d.toISOString().slice(0,10);

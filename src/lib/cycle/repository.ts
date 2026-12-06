@@ -9,6 +9,7 @@ import {TransitionRejection} from "./transitions";
 import {caseLabForecast,dateInBaghdad,daysFrom,schedule, karradaCaseId, type Case, type State} from "./domain";
 import {linkedKarrada, seed} from "./seed";
 import {schema, columns} from "./schema";
+import {overdueNotices, sweepOverdue} from "./overdue";
 
 type Table = keyof typeof columns;
 const children = {tasks:"case_tasks", proofs:"case_proofs", measures:"case_measures", offer:"offers", legacy:"case_legacy", log:"decision_log"} as const;
@@ -144,7 +145,7 @@ function load(db:DatabaseSync):State {
     Reflect.set(c,"measurementStart",mode==="live"?(tasks.length&&tasks.every(t=>t.completedAt)?tasks.map(t=>t.completedAt!).sort().at(-1):undefined):c.assignedAt);
   }
   const visits=readRows(db,"visits").map(v=>v.assigned===undefined?v:{...v,assigned:Boolean(v.assigned)});
-  return {cases,visits,requests:{}} as unknown as State;
+  return {cases,visits,requests:{},notifications:overdueNotices(db)} as unknown as State;
 }
 export function db(){
   if(connection)return connection;
@@ -258,6 +259,22 @@ export function db(){
                 AND s.version=(SELECT MAX(t.version) FROM funded_impact_share t
                                WHERE t.case_id=s.case_id AND t.work_id=s.work_id)) + NEW.share > 1.0000001
         BEGIN SELECT RAISE(ABORT,'مجموع حصص أثر القضية يتجاوز 100٪'); END;
+      CREATE TABLE IF NOT EXISTS task_notifications(
+        id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(id),
+        task_seq INTEGER NOT NULL,
+        role TEXT NOT NULL,
+        owner TEXT NOT NULL,
+        action TEXT NOT NULL,
+        due TEXT NOT NULL,
+        days_late INTEGER NOT NULL,
+        level INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        escalated_at TEXT,
+        resolved_at TEXT,
+        UNIQUE(case_id, task_seq)
+      );
+      CREATE INDEX IF NOT EXISTS task_notifications_open ON task_notifications(case_id, task_seq) WHERE resolved_at IS NULL;
       CREATE TABLE IF NOT EXISTS observation_revisions(
         topic TEXT NOT NULL, subject TEXT NOT NULL, date TEXT NOT NULL, version INTEGER NOT NULL,
         baseline REAL NOT NULL, actual REAL NOT NULL, source TEXT NOT NULL, fingerprint TEXT NOT NULL,
@@ -324,11 +341,12 @@ function digest(text:string){return createHash("sha256").update(text).digest("he
 function current(d:DatabaseSync,state:State){
   const mode=d.prepare("SELECT value FROM metadata WHERE key='mode'").get()?.value;
   const exempt=mode==="demo"&&d.prepare("SELECT value FROM metadata WHERE key='demo.exemptProofSeparation'").get()?.value==="true";
-  return {today:dateInBaghdad(),mode,demoExemptProofSeparation:exempt,cases:state.cases,visits:state.visits};
+  return {today:dateInBaghdad(),mode,demoExemptProofSeparation:exempt,cases:state.cases,visits:state.visits,notifications:state.notifications??[]};
 }
 export function readState(){
-  const d=db();d.exec("BEGIN");
-  try{const result=current(d,load(d));d.exec("COMMIT");return result;}catch(e){d.exec("ROLLBACK");throw e;}
+  const d=db();d.exec("BEGIN IMMEDIATE");
+  try{// كل قراءة تُشغّل كنس المتأخرات؛ مفتاح (case_id, task_seq) يمنع أي تكرار.
+    sweepOverdue(d,dateInBaghdad());const result=current(d,load(d));d.exec("COMMIT");return result;}catch(e){d.exec("ROLLBACK");throw e;}
 }
 export function transact(command:Record<string,unknown>){
   const d=db();d.exec("BEGIN IMMEDIATE");

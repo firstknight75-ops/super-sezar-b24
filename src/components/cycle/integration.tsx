@@ -13,7 +13,7 @@ import type { CoreOperation } from "@/lib/decision-core/examples";
 import { Ask, Deviations, Execution, Learning, Market, Offers, War } from "./spaces";
 import { CaseList, CaseView, Panel, useOpenCase, ranking, type Send } from "./ui";
 
-type ReadState=Pick<State,"cases"|"visits">&{today:string;mode:"demo"|"live";demoExemptProofSeparation?:boolean};
+type ReadState=Pick<State,"cases"|"visits"|"notifications">&{today:string;mode:"demo"|"live";demoExemptProofSeparation?:boolean};
 type CycleContextValue={
   state:ReadState|null;caseId:string|null;error:string;busy:boolean;saved:string;
   send:Send;refresh:()=>void;closeCase:()=>void;
