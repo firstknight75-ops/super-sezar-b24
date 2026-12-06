@@ -254,6 +254,10 @@ export function db(){
     if(!impactColumns.includes("basis"))d.exec("ALTER TABLE funded_case_impact ADD COLUMN basis TEXT NOT NULL DEFAULT 'legacy'");
     const caseColumns=d.prepare("PRAGMA table_info(cases)").all().map(x=>String(x.name));
     if(caseColumns.includes("topic")&&caseColumns.includes("subjectId")&&caseColumns.includes("city")&&caseColumns.includes("zone"))
+      // active_subject: فهرس فريد على (topic,subjectId,city,zone) للقضايا النشطة.
+      // ملاحظة: 'closed'/'rejected' مستبعدة — الإغلاق/الرفض يحرّر المفتاح،
+      // لذا يمكن إعادة استخدام subject (نفس الموضوع+المدينة+المنطقة) بعد الإغلاق.
+      // retry (impact→approved) لا تُخرج من الفهرس (impact غير terminal).
       d.exec("DROP INDEX IF EXISTS active_subject; CREATE UNIQUE INDEX IF NOT EXISTS active_subject ON cases(topic,subjectId,city,zone) WHERE subjectId IS NOT NULL AND stage NOT IN ('closed','rejected');");
     d.exec("DROP INDEX IF EXISTS scenario_runs_input");
     d.exec(`UPDATE OR IGNORE scenario_runs SET input_fingerprint=json_extract(snapshot,'$.provenance.inputFingerprint')

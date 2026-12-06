@@ -1,9 +1,10 @@
-import {validDecisionIQD} from "./money";
-import {schedule,finalWindow, daysFrom, measureMet, roles, terminal, type Case, type Role, type State } from "./domain";
-import { findTransition, TransitionRejection, type CaseAction } from "./transitions";
+import {validDecisionIQD} from "./money.ts";
+import {schedule,finalWindow, daysFrom, measureMet, roles, terminal, type Case, type Role, type State } from "./domain.ts";
+import { findTransition, TransitionRejection, type CaseAction } from "./transitions.ts";
 
 export class CycleError extends Error {
-  constructor(public status:number, message:string) { super(message); }
+  status: number;
+  constructor(status: number, message: string) { super(message); this.status = status; }
 }
 function need(check:unknown,message:string,status=422):asserts check {
   if(!check) throw new CycleError(status,message);

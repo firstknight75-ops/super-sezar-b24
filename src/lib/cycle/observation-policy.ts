@@ -1,4 +1,4 @@
-import type {Topic} from "./domain";
+import type {Topic} from "./domain.ts";
 
 // Values from the original live observation policy.
 export const observationPolicy = {
