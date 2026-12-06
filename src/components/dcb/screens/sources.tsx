@@ -1,7 +1,7 @@
 "use client";
 // شاشة مدير التطبيق 2: مصادر البيانات والتحميل — مجلد مشترك / رفع بالقوالب / تكامل ERP و PowerBI
 // + صادر البيانات المطلوب من كل نظام + آلية التحقق الإلزامية (تقرير تحكم، حد 1%، قواعد التكامل)
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useDcb, verdictMeta } from "@/lib/dcb/store";
 import { buildImportRun, dataSources, importRequirements, integrityRules, sharedFolderFiles, uploadTemplates, reliabilityFeeds } from "@/lib/dcb/data";
 import { Card, ScreenHeader } from "@/components/dcb/bits";
@@ -47,9 +47,69 @@ const reqIcon: Record<ImportRequirement["icon"], React.ComponentType<{ className
 };
 
 export function SourcesScreen() {
-  const { syncNow, runUpload, lastUpload, importHistory } = useDcb();
+  const { syncNow } = useDcb();
   const [tpl, setTpl] = useState<UploadTemplate | null>(null);
-  const doUpload = (run: ImportRun) => runUpload(run);
+  // سجل تمارين الاستيراد يُقرأ ويُكتب في قاعدة البيانات عبر /api/import-runs
+  const [runs, setRuns] = useState<ImportRun[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState("");
+
+  const fetchRuns = async (signal?: AbortSignal) => {
+    const response = await fetch("/api/import-runs", { signal });
+    const output = await response.json();
+    if (!response.ok) throw new Error(output.error);
+    if (!Array.isArray(output.runs)) throw new Error();
+    return output.runs as ImportRun[];
+  };
+  const loadRuns = async (signal?: AbortSignal) => {
+    setHistoryLoading(true);
+    try {
+      setRuns(await fetchRuns(signal));
+      setHistoryError("");
+    } catch (e) {
+      if (!signal?.aborted) setHistoryError(e instanceof Error && e.message ? e.message : "تعذّر تحميل سجل تمارين الاستيراد.");
+    } finally {
+      if (!signal?.aborted) setHistoryLoading(false);
+    }
+  };
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchRuns(controller.signal)
+      .then((loaded) => { setRuns(loaded); setHistoryError(""); })
+      .catch((e) => { if (!controller.signal.aborted) setHistoryError(e instanceof Error && e.message ? e.message : "تعذّر تحميل سجل تمارين الاستيراد."); })
+      .finally(() => { if (!controller.signal.aborted) setHistoryLoading(false); });
+    return () => controller.abort();
+  }, []);
+
+  const lastUpload = runs[0];
+  const importHistory = runs;
+
+  const notify = (run: ImportRun) => {
+    if (run.verdict === "rejected")
+      toast.error(`رُفض الاستيراد: ${run.fileName}`, { description: `${run.rejectReason} — لا شيء دخل النظام. صحّح الملف وأعد الرفع.` });
+    else if (run.verdict === "held")
+      toast.warning(`معلّق حتى التصحيح: ${run.fileName}`, { description: `${run.valid} صف مقبول و${run.rejected} في تقرير الأخطاء — لن يدخلا حتى تصحيح الإسناد.` });
+    else if (run.rejected > 0)
+      toast.success(`قُبل الملف مع رفض جزئي: ${run.fileName}`, { description: `${run.valid} صف مقبول، ${run.rejected} مرفوض — ${run.rejectReason}` });
+    else
+      toast.success(`قُبل الملف: ${run.fileName}`, { description: `${run.rows} صف — تقرير التحكم سليم. التغذية تحدّثت فوراً.` });
+  };
+  const doUpload = async (run: ImportRun) => {
+    try {
+      const response = await fetch("/api/import-runs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(run),
+      });
+      const output = await response.json();
+      if (!response.ok) throw new Error(output.error);
+      setRuns((current) => [output.run as ImportRun, ...current].slice(0, 10));
+      setHistoryError("");
+      notify(run);
+    } catch (e) {
+      setHistoryError(e instanceof Error && e.message ? e.message : "تعذّر حفظ نتيجة الاستيراد.");
+    }
+  };
 
   // مجموعة الأنظمة الفريدة لتقسيم بطاقات المتطلبات
   const systems = [...new Set(importRequirements.map((r) => r.system))];
@@ -255,7 +315,7 @@ export function SourcesScreen() {
               <Button
                 size="sm"
                 className="h-8 flex-1 bg-violet-600 text-white hover:bg-violet-700"
-                onClick={() => doUpload(buildImportRun(tpl.id, tpl.fileHint, "normal"))}
+                onClick={() => void doUpload(buildImportRun(tpl.id, tpl.fileHint, "normal"))}
               >
                 <CloudUpload className="me-1 h-4 w-4" /> اعرض نتيجة تجريبية لقالب «{tpl.name}»
               </Button>
@@ -264,7 +324,7 @@ export function SourcesScreen() {
                   size="sm"
                   variant="outline"
                   className="h-8 flex-1 border-red-300 text-[11px] text-red-700 hover:bg-red-50"
-                  onClick={() => doUpload(buildImportRun("TPL-INV", "invoices_20251203_BAD.csv", "reject"))}
+                  onClick={() => void doUpload(buildImportRun("TPL-INV", "invoices_20251203_BAD.csv", "reject"))}
                 >
                   <ShieldAlert className="me-1 h-4 w-4" /> تجربة: ملف بفرق 2.3% (يُرفض آلياً)
                 </Button>
@@ -273,6 +333,17 @@ export function SourcesScreen() {
           </div>
         )}
         {lastUpload && <ImportReport run={lastUpload} />}
+
+        {historyLoading && <p className="mt-2 text-[11px] text-stone-400">جارٍ تحميل سجل تمارين الاستيراد…</p>}
+        {historyError && (
+          <div role="alert" className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700">
+            <span>{historyError}</span>
+            <Button size="sm" variant="outline" className="h-7 border-red-300 text-[11px] text-red-700 hover:bg-red-100" onClick={() => void loadRuns()}>أعد المحاولة</Button>
+          </div>
+        )}
+        {!historyLoading && !historyError && importHistory.length === 0 && (
+          <p className="mt-2 text-[11px] text-stone-400">لم يُسجَّل أي تمرين استيراد بعد — أول نتيجة تظهر هنا وتُحفظ في قاعدة البيانات.</p>
+        )}
 
         {importHistory.length > 1 && (
           <>

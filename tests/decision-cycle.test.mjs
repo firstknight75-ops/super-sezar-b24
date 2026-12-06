@@ -10,7 +10,7 @@ import {startTestServer,login} from "./account-fixtures.mjs";
 async function start(file) {
   const server = await startTestServer(dirname(file), file);
   try {
-    return {...server, gm:await login(server,"ceasar"), sales:await login(server,"omar.sales")};
+    return {...server, gm:await login(server,"ceasar"), sales:await login(server,"omar.sales"), admin:await login(server,"marwa.admin")};
   } catch (error) { await server.close(); throw error; }
 }
 
@@ -28,6 +28,12 @@ test("decisions share a durable case, require four execution proofs and close on
     assert.equal(r.status,expect,JSON.stringify(data));
     return data;
   };
+  const obs=async(payload,status=200)=>{
+    const r=await fetch(server.base+"/api/observations",{method:"POST",headers:{"Content-Type":"application/json",Cookie:server.admin},body:JSON.stringify(payload)});
+    const data=await r.json();
+    assert.equal(r.status,status,JSON.stringify(data));
+    return data;
+  };
   const item=(data,id)=>data.cases.find(c=>c.id===id);
   const raw=await read();assert.equal(raw.mode,"demo");
   assert.equal(raw.cases[0].baseline-raw.cases[0].actual,48000000);
@@ -42,18 +48,23 @@ test("decisions share a durable case, require four execution proofs and close on
   const assigned=await post({role:"gm",id,version:item(confirmed,id).version,action:"assign",
     tasks:item(confirmed,id).tasks.map(task=>({role:task.role,owner:task.owner,due:raw.today}))});
   assert.equal(item(assigned,id).stage,"assigned");
+  await obs({caseId:id,kind:"measure",reference:"LATEST",actual:17000000});
   await post({role:"gm",id,version:item(assigned,id).version,action:"measure",offset:7,actual:17000000,source:"LATEST"},409);
   let active=item(assigned,id);
   for(const role of ["gm","sales","operations","marketing"]){
+    await obs({caseId:id,kind:"proof",role,reference:"TEST-EXEC-"+role});
     active=item(await post({role,id,version:active.version,action:"proof",source:"TEST-EXEC-"+role}),id);
   }
   assert.equal(active.stage,"impact");
   assert.equal(active.closedAt,undefined);
+  await obs({caseId:id,kind:"measure",reference:"EARLY",actual:17000000});
   await post({role:"gm",id,version:active.version,action:"measure",offset:1,actual:17000000,source:"EARLY"},409);
   const pilot=item(raw,"D-SUL-04");
   await post({role:"gm",id:pilot.id,version:pilot.version,action:"measure",offset:1,actual:9200000,source:pilot.tasks[0].proof},422);
+  await obs({caseId:pilot.id,kind:"measure",reference:"PILOT-3",actual:450000});
   const insufficient=item(await post({role:"gm",id:pilot.id,version:pilot.version,action:"measure",offset:3,actual:450000,source:"PILOT-3"}),pilot.id);
   assert.equal(insufficient.stage,"impact");
+  await obs({caseId:pilot.id,kind:"measure",reference:"PILOT-7",actual:6200000});
   const closed=item(await post({role:"gm",id:pilot.id,version:insufficient.version,action:"measure",offset:7,actual:6200000,source:"PILOT-7"}),pilot.id);
   assert.equal(closed.stage,"closed");
   assert.equal(closed.measures.length,2);
@@ -119,6 +130,8 @@ test("adds the original Karrada case to an existing database and respects the or
 
   server=await start(file);
   for(const [id,actual,stage] of [[caseId,360000,"closed"],[inadequate.id,359999,"impact"]]){
+   const obsRes=await fetch(server.base+"/api/observations",{method:"POST",headers:{"Content-Type":"application/json",Cookie:server.admin},body:JSON.stringify({caseId:id,kind:"measure",reference:"TEST-SALES-7-"+id,actual})});
+   assert.equal(obsRes.status,200,await obsRes.text());
    const response=await fetch(server.base+"/api/cycle",{method:"POST",headers:{"Content-Type":"application/json",Cookie:server.gm},
      body:JSON.stringify({id,actual,source:"TEST-SALES-7-"+id,request:randomUUID(),role:"gm",version:1,action:"measure",offset:7})});
    const result=await response.json();

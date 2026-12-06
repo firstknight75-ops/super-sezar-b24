@@ -120,7 +120,7 @@ function LabImpact({c}:{c:Case}){
   </Panel>;
 }
 
-export function CaseView({c,role,today,send,busy,openModel,permissions,toolbar,forms}:{c:Case;role:Role|"observer";today:string;send:Send;busy:boolean;openModel?:()=>void;permissions:CasePermissions;toolbar?:ReactNode;forms?:ReactNode}) {
+export function CaseView({c,role,today,send,busy,openModel,permissions,toolbar,forms,demoExempt}:{c:Case;role:Role|"observer";today:string;send:Send;busy:boolean;openModel?:()=>void;permissions:CasePermissions;toolbar?:ReactNode;forms?:ReactNode;demoExempt?:boolean}) {
  const delta=netLoss(c);
  const last=displayOutcome(c);
  const sorted=[...c.proofs].sort((a,b)=>b.effect-a.effect);
@@ -132,7 +132,7 @@ export function CaseView({c,role,today,send,busy,openModel,permissions,toolbar,f
        <h2>{c.topic==="offer"?money(c.expected)+" مساهمة متوقعة":money(loss(c))+" فجوة الفترة"}</h2>
        <p>{c.topic==="offer"?"الأثر المتوقع بعد كلفة العرض.":c.legacy?`الكلفة التراكمية في سجل العرض ${money(c.legacy.reportedCost)}. الخطر وفق سجل العرض خلال أسبوع ${money(c.legacy.reportedWeekCost)}. أساس المبيعات اليومية ${money(c.baseline)}، والهدف ${money(c.expected)}.`:c.topic==="sales"?`فجوة المساهمة ${money(delta)}. ${c.periodDays?`فترة الرصد ${c.periodDays} أيام.`:"فترة الرصد غير محددة."}`:"قيمة الفجوة مقارنة بمرجع المجال. التفاصيل ودليلها أدناه."}</p>
      </div>
-     <div className="cc-hero-decision"><h3>القرار التالي</h3><p>{c.plan}</p><ActionForm c={c} role={role} today={today} send={send} busy={busy} permissions={permissions}/></div>
+     <div className="cc-hero-decision"><h3>القرار التالي</h3><p>{c.plan}</p>{demoExempt&&<div className="cc-feedback" role="status">وضع العرض: فصل الإثبات معطّل بواسطة إعداد <code>demo.exemptProofSeparation</code>. لن تُقبل هذه البيئة للإنتاج.</div>}<ActionForm c={c} role={role} today={today} send={send} busy={busy} permissions={permissions}/></div>
    </section>
    {forms}
    <ol className="cc-steps">{phaseNames.map((phase,i)=><li key={phase} className={i===stageIndex[c.stage]?"active":i<stageIndex[c.stage]?"done":""}>

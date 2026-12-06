@@ -4,8 +4,8 @@ import Link from "next/link";
 import {useState,type FormEvent} from "react";
 import type {StrategyView} from "@/app/api/strategy/route";
 import {
-  distributionDepartments,emptyPortfolio,portfolioHeatmap,workKinds,
-  type allocateStrategicPortfolio,type StrategicPortfolio,type StrategicWork,
+  distributionDepartments,emptyPortfolio,impactBasisLabels,portfolioHeatmap,workKinds,
+  type allocateStrategicPortfolio,type ImpactBasis,type StrategicPortfolio,type StrategicWork,
 } from "@/lib/cycle/strategy-portfolio";
 import {ragLabels} from "@/lib/cycle/strategy";
 
@@ -155,7 +155,7 @@ function FundedImpact({item,data,onSaved}:{item:StrategicWork;data:StrategyView;
     setBusy(true);setError("");
     try{
       const response=await fetch("/api/strategy",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({...fields,action:"funded-impact",workId:item.id})});
+        body:JSON.stringify({...fields,share:Number(fields.share),action:"funded-impact",workId:item.id})});
       const body=await response.json();
       if(!response.ok)throw Error(body.error);
       onSaved(body);form.reset();
@@ -163,7 +163,8 @@ function FundedImpact({item,data,onSaved}:{item:StrategicWork;data:StrategyView;
     finally{setBusy(false);}
   }
   return <>
-    {impact.map(row=><p key={row.caseId}>أثر القضية الموثّق {number(row.impact)} د.ع · {row.endDay} · {row.reference} · {row.rationale}
+    {impact.map(row=><p key={row.caseId}>أثر القضية الموثّق {number(row.impact)} د.ع · المنسوب لهذا العمل {number(row.impact*row.share)} د.ع ({number(row.share*100)}٪)
+      {" · "}أساس النسبة {impactBasisLabels[row.basis as ImpactBasis]??row.basis} · {row.endDay} · {row.reference} · {row.rationale}
       {" "}<Link href={"/cases/"+encodeURIComponent(row.caseId)}>القضية</Link>
       {" "}<Link href={"/raid#raid-"+row.fundingId}>اعتماد التمويل</Link>
     </p>)}
@@ -173,7 +174,12 @@ function FundedImpact({item,data,onSaved}:{item:StrategicWork;data:StrategyView;
           {funding.map(row=><option key={row.id} value={row.id}>{row.title}</option>)}
         </select></label>
         <label>معرّف القضية المغلقة<input name="caseId" required maxLength={180}/></label>
+        <label>أساس نسبة الأثر<select name="basis" required defaultValue="direct">
+          {(["direct","shared","allocated","estimated"] as const).map(key=><option key={key} value={key}>{impactBasisLabels[key]}</option>)}
+        </select></label>
+        <label>نسبة الأثر المنسوب لهذا العمل<input name="share" type="number" required min="0.01" max="1" step="0.05" defaultValue="1"/></label>
         <label>أساس إسناد المساهمة إلى العمل<textarea name="rationale" required minLength={12} maxLength={600}/></label>
+        <p>النسبة بين 0 و1. لا تُقبل «الأثر الكامل» إلا بنسبة 1؛ وللنتائج التي تتشارك فيها عدة أعمال اختر «نتيجة مشتركة» وحدّد النسبة الموثقة.</p>
         <p>يسجّل الرابط الأثر المالي الموثّق من القضية. تُقرأ قيمة المؤشر بوحدته من مصدر النتيجة الرئيسية.</p>
         {error&&<p role="alert">{error}</p>}
         <button className="cc-btn" disabled={busy}>احفظ مرجع الأثر</button>

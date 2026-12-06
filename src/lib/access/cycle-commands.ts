@@ -6,7 +6,7 @@ export function actionPermission(action: unknown): PermissionKey {
   if (action === "approve" || action === "reject" || action === "change" || action === "assign") return "approvals";
   if((action==="finance-review"||action==="request-opinion"))return "approvals";
   if (action === "stop") return "pricing";
-  if (action === "measure" || action === "proof" || action === "retry") return "tasks";
+  if (action === "measure" || action === "proof" || action === "retry" || action === "set-period") return "tasks";
   throw new AccessError(422, "الإجراء غير معروف.");
 }
 export function effectiveCycleRole(user:AppUser,key:PermissionKey,data:Record<string,unknown>){
@@ -14,6 +14,8 @@ export function effectiveCycleRole(user:AppUser,key:PermissionKey,data:Record<st
       user.role === "finance" && data.action === "proof" && data.role === "finance" ? "finance" :
       user.role === "sales" && data.action === "proof" && data.role === "sales" ? "sales" :
       user.role === "commercial" && data.action === "change" ? "gm" :
+      data.action === "set-period" && data.role === "sales" && user.role === "sales" ? "sales" :
+      data.action === "set-period" && user.role === "commercial" && (data.role === "operations" || data.role === "marketing") ? data.role :
       user.role === "commercial" && key === "reps" ? "sales" :
       user.role === "commercial" && data.action === "proof" && ["sales", "operations", "marketing"].includes(String(data.role)) ? data.role : null;
 }

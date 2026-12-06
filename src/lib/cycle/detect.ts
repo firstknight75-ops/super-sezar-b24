@@ -34,10 +34,11 @@ export function observe(r:Record<string,unknown>,actor:string,today:string,inTra
     // Collect new source scopes without changing legacy matching or merging case history.
     const city=typeof r.city==="string" ? r.city.trim() : "";
     const zone=typeof r.zone==="string" ? r.zone.trim() : "";
-    if(process.env.SEZAR_COMMERCIAL==="1"&&city&&d.prepare(`SELECT 1 FROM observation_location_seen
+    if(!city||!zone)throw new CycleError(422,"راجع المدينة والمنطقة.");
+    if(city&&zone&&d.prepare(`SELECT 1 FROM observation_location_seen
       WHERE topic=? AND subject=? AND (city<>? OR zone<>?) LIMIT 1`).get(topic,subject,city,zone))
       throw new CycleError(409,"رمز الموضوع مستخدم في نطاق آخر. خصص رمزًا ثابتًا لكل فرع أو منطقة.");
-    if(city&&city.length<=250&&zone.length<=250)
+    if(city&&city.length<=250&&zone&&zone.length<=250)
       d.prepare("INSERT OR IGNORE INTO observation_location_seen VALUES(?,?,?,?,?)").run(topic,subject,city,zone,date);
     const rule=getRules(d).find(item=>item.id===topic)!;
     const lookup=d.prepare("SELECT actual,baseline FROM observations WHERE topic=? AND subject=? AND date=?");
@@ -50,7 +51,7 @@ export function observe(r:Record<string,unknown>,actor:string,today:string,inTra
     let caseId=d.prepare("SELECT case_id FROM detections WHERE topic=? AND subject=? AND date=?").get(topic,subject,date)?.case_id;
     if(trigger&&!caseId){
       const detection=randomUUID();
-      caseId=d.prepare("SELECT id FROM cases WHERE topic=? AND subjectId=? AND stage NOT IN ('closed','rejected')").get(topic,subject)?.id;
+      caseId=d.prepare("SELECT id FROM cases WHERE topic=? AND subjectId=? AND city=? AND zone=? AND stage NOT IN ('closed','rejected')").get(topic,subject,city,zone)?.id;
       if(!caseId){
         const margin=amount(r,"margin");if(margin>1)throw new CycleError(422,"الهامش بين صفر وواحد.");
         const id="D-"+randomUUID();
@@ -76,7 +77,7 @@ export function observe(r:Record<string,unknown>,actor:string,today:string,inTra
       d.prepare("INSERT INTO detections VALUES(?,?,?,?,?,?,?,?)").run(detection,topic,subject,date,source,baseline,actual,caseId);
       d.prepare("INSERT INTO detection_policy VALUES(?,?)").run(detection,JSON.stringify({policyVersion:observationPolicy.version,...rule}));
     }
-    const active=caseId??d.prepare("SELECT id FROM cases WHERE topic=? AND subjectId=? AND stage NOT IN ('closed','rejected')").get(topic,subject)?.id;
+    const active=caseId??d.prepare("SELECT id FROM cases WHERE topic=? AND subjectId=? AND city=? AND zone=? AND stage NOT IN ('closed','rejected')").get(topic,subject,city,zone)?.id;
     if(active){
       if(r.periodDays!==undefined){
         const periodDays=amount(r,"periodDays");

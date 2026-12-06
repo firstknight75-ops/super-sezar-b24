@@ -102,7 +102,11 @@ test("commercial mode verifies fiscal data, closes a case, links funded impact a
     await raid(gm,{action:"create",nodeId:kr,scope:"budget_approval",kind:"decision",title:"طلب تمويل متكرر",
       detail:"تسوية الذمم للعميل",due:date(2),executorRole:executor,amount:100,currency:"IQD",
       source:{type:"portfolio",runId:duplicateRun.runId,variant:"base"}},409);
-    const link={action:"funded-impact",caseId,workId:work,fundingId,rationale:"التسوية تخص العميل والفرع الواردين في المشروع."};
+    const link={action:"funded-impact",caseId,workId:work,fundingId,share:1,basis:"direct",
+      rationale:"التسوية تخص العميل والفرع الواردين في المشروع."};
+    assert.equal((await call("strategy",gm,{...link,share:0.5},422)).error!==undefined,true);
+    assert.equal((await call("strategy",gm,{...link,basis:"shared",share:0},422)).error!==undefined,true);
+    assert.equal((await call("strategy",gm,{...link,basis:"legacy"},422)).error!==undefined,true);
     await call("strategy",gm,link,422);
 
     await action(gm,"approve");
@@ -124,8 +128,10 @@ test("commercial mode verifies fiscal data, closes a case, links funded impact a
     await action(gm,"measure",{offset:1,actual:500,source:"AR-FINAL"});
     assert.equal((await readCase()).stage,"closed");
     await call("strategy",commercial,link,403);
-    const attribution=await call("strategy",gm,link);
+    const attribution=await call("strategy",gm,{...link,share:0.6,basis:"shared"});
     assert.equal(attribution.caseImpact[0].impact,400);
+    assert.equal(attribution.caseImpact[0].share,0.6);
+    assert.equal(attribution.caseImpact[0].basis,"shared");
     assert.equal(attribution.caseImpact[0].reference,"AR-FINAL");
     assert.equal(attribution.objectives[0].metrics[0].reading.actual,null);
     await call("strategy",gm,link,409);

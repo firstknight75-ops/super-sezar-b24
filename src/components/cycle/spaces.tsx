@@ -73,7 +73,8 @@ export function Ask({cases}:{cases:Case[]}) {
   const selected=repeat?scope.filter(c=>c.offer&&c.stage==="closed"&&(displayOutcome(c)??0)>0).sort((a,b)=>displayOutcome(b)!-displayOutcome(a)!)[0]:
     ranking(scope.filter(c=>!terminal(c)&&(c.topic===topic||topic==="risk"||topic==="forecast"&&c.topic==="sales")))[0];
   return <>
-    <Header title="اسأل المدير الذكي" summary="اسأل عن سبب الانحراف أو الخطوة التالية."/>
+    <Header title="اسأل سيزار" summary="اسأل عن سبب الانحراف أو الخطوة التالية."/>
+    <p className="cc-muted">مطابقة موضوعية موجهة على القضايا المفتوحة — موضوع + موقع. ليست محادثة.</p>
     <Panel><div className="cc-actions">{suggested.map(q=><button type="button" key={q.topic} onClick={()=>{setAsked(q.label);setQuestion(q.label);}} className="cc-chip">{q.label}</button>)}</div>
       <form className="cc-inline" onSubmit={e=>{e.preventDefault();if(question.trim())setAsked(question.trim());}}>
         <label className="cc-grow"><span className="sr-only">سؤالك</span><input required maxLength={240} placeholder="مثال: لماذا نزلت المبيعات في البصرة؟" value={question} onChange={e=>setQuestion(e.target.value)}/></label>

@@ -5,6 +5,7 @@ import {createHash, randomUUID} from "node:crypto";
 import {dirname, basename, join, resolve} from "node:path";
 import {mkdirSync} from "node:fs";
 import {apply,CycleError} from "./actions";
+import {TransitionRejection} from "./transitions";
 import {caseLabForecast,dateInBaghdad,daysFrom,schedule, karradaCaseId, type Case, type State} from "./domain";
 import {linkedKarrada, seed} from "./seed";
 import {schema, columns} from "./schema";
@@ -181,6 +182,15 @@ export function db(){
       CREATE TABLE IF NOT EXISTS intake_register(dataset TEXT NOT NULL,record_key TEXT NOT NULL,batch_id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(dataset,record_key));
       CREATE TABLE IF NOT EXISTS evidence_periods(reference TEXT PRIMARY KEY REFERENCES source_evidence(reference),start_day TEXT NOT NULL,end_day TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS case_periods(case_id TEXT PRIMARY KEY REFERENCES cases(id),period_days INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS transition_rejections(id INTEGER PRIMARY KEY AUTOINCREMENT,case_id TEXT NOT NULL,actor TEXT NOT NULL,action TEXT NOT NULL,from_stage TEXT NOT NULL,reason TEXT NOT NULL,attempted_at TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS transition_rejections_case ON transition_rejections(case_id,attempted_at DESC);
+      CREATE INDEX IF NOT EXISTS transition_rejections_actor ON transition_rejections(actor,attempted_at DESC);
+      CREATE TRIGGER IF NOT EXISTS case_periods_range_insert BEFORE INSERT ON case_periods
+        WHEN NEW.period_days IS NULL OR NEW.period_days < 1 OR NEW.period_days > 366
+        BEGIN SELECT RAISE(ABORT,'case_periods.period_days خارج النطاق'); END;
+      CREATE TRIGGER IF NOT EXISTS case_periods_range_update BEFORE UPDATE OF period_days ON case_periods
+        WHEN NEW.period_days IS NULL OR NEW.period_days < 1 OR NEW.period_days > 366
+        BEGIN SELECT RAISE(ABORT,'case_periods.period_days خارج النطاق'); END;
       CREATE TABLE IF NOT EXISTS correction_archive(case_id TEXT NOT NULL REFERENCES cases(id),version INTEGER NOT NULL,data TEXT NOT NULL,PRIMARY KEY(case_id,version));
       CREATE TABLE IF NOT EXISTS scenario_runs(id TEXT PRIMARY KEY,case_id TEXT NOT NULL REFERENCES cases(id),case_version INTEGER NOT NULL,operation TEXT NOT NULL,actor TEXT NOT NULL,created TEXT NOT NULL,snapshot TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS approved_choices(case_id TEXT NOT NULL REFERENCES cases(id),version INTEGER NOT NULL,run_id TEXT,snapshot TEXT NOT NULL,PRIMARY KEY(case_id,version));
@@ -201,12 +211,22 @@ export function db(){
         work_id TEXT NOT NULL, kr_id TEXT NOT NULL,
         funding_id TEXT NOT NULL REFERENCES raid_item(id),
         impact REAL NOT NULL, end_day TEXT NOT NULL,
+        share REAL NOT NULL DEFAULT 1, basis TEXT NOT NULL DEFAULT 'legacy',
         rationale TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL
       );
       CREATE TRIGGER IF NOT EXISTS funded_case_impact_no_update BEFORE UPDATE ON funded_case_impact
         BEGIN SELECT RAISE(ABORT,'immutable'); END;
       CREATE TRIGGER IF NOT EXISTS funded_case_impact_no_delete BEFORE DELETE ON funded_case_impact
         BEGIN SELECT RAISE(ABORT,'immutable'); END;
+      CREATE TRIGGER IF NOT EXISTS funded_impact_share_insert BEFORE INSERT ON funded_case_impact
+        WHEN NEW.share IS NULL OR NEW.share <= 0 OR NEW.share > 1
+        BEGIN SELECT RAISE(ABORT,'funded_case_impact.share خارج النطاق'); END;
+      CREATE TRIGGER IF NOT EXISTS funded_impact_basis_insert BEFORE INSERT ON funded_case_impact
+        WHEN NEW.basis IS NULL OR NEW.basis NOT IN ('direct','shared','allocated','estimated')
+        BEGIN SELECT RAISE(ABORT,'funded_case_impact.basis غير معروف أو محجوز للسجلات السابقة'); END;
+      CREATE TRIGGER IF NOT EXISTS funded_impact_direct_full BEFORE INSERT ON funded_case_impact
+        WHEN NEW.basis='direct' AND NEW.share<>1
+        BEGIN SELECT RAISE(ABORT,'الأثر المباشر يعني نسبة 1'); END;
       CREATE TABLE IF NOT EXISTS detection_policy(
         detection_id TEXT PRIMARY KEY REFERENCES detections(id), rule TEXT NOT NULL
       );
@@ -226,13 +246,26 @@ export function db(){
 
     `);
     if(!d.prepare("PRAGMA table_info(case_tasks)").all().some(x=>x.name==="ownerId"))d.exec("ALTER TABLE case_tasks ADD COLUMN ownerId TEXT");
+    if(!d.prepare("PRAGMA table_info(scenario_runs)").all().some(x=>x.name==="input_fingerprint"))d.exec("ALTER TABLE scenario_runs ADD COLUMN input_fingerprint TEXT");
+    if(String(d.prepare("SELECT sql FROM sqlite_master WHERE type='index' AND name='scenario_runs_input'").get()?.sql??"").includes("WHERE"))d.exec("DROP INDEX scenario_runs_input");
+    const impactColumns=d.prepare("PRAGMA table_info(funded_case_impact)").all().map(x=>String(x.name));
+    if(!impactColumns.includes("share"))d.exec("ALTER TABLE funded_case_impact ADD COLUMN share REAL NOT NULL DEFAULT 1");
+    if(!impactColumns.includes("basis"))d.exec("ALTER TABLE funded_case_impact ADD COLUMN basis TEXT NOT NULL DEFAULT 'legacy'");
+    const caseColumns=d.prepare("PRAGMA table_info(cases)").all().map(x=>String(x.name));
+    if(caseColumns.includes("topic")&&caseColumns.includes("subjectId")&&caseColumns.includes("city")&&caseColumns.includes("zone"))
+      d.exec("DROP INDEX IF EXISTS active_subject; CREATE UNIQUE INDEX IF NOT EXISTS active_subject ON cases(topic,subjectId,city,zone) WHERE subjectId IS NOT NULL AND stage NOT IN ('closed','rejected');");
+    d.exec(`CREATE UNIQUE INDEX IF NOT EXISTS scenario_runs_input ON scenario_runs(case_id,case_version,operation,actor,input_fingerprint);
+      UPDATE OR IGNORE scenario_runs SET input_fingerprint=json_extract(snapshot,'$.provenance.inputFingerprint')
+      WHERE input_fingerprint IS NULL AND json_extract(snapshot,'$.provenance.inputFingerprint') IS NOT NULL;`);
     if(seededDemo)seedDemoReference(d,dateInBaghdad());
     d.exec("COMMIT");connection=d;return d;
   }catch(e){d.close();throw e;}
 }
 function digest(text:string){return createHash("sha256").update(text).digest("hex");}
 function current(d:DatabaseSync,state:State){
-  return {today:dateInBaghdad(),mode:d.prepare("SELECT value FROM metadata WHERE key='mode'").get()?.value,cases:state.cases,visits:state.visits};
+  const mode=d.prepare("SELECT value FROM metadata WHERE key='mode'").get()?.value;
+  const exempt=mode==="demo"&&d.prepare("SELECT value FROM metadata WHERE key='demo.exemptProofSeparation'").get()?.value==="true";
+  return {today:dateInBaghdad(),mode,demoExemptProofSeparation:exempt,cases:state.cases,visits:state.visits};
 }
 export function readState(){
   const d=db();d.exec("BEGIN");
@@ -247,10 +280,11 @@ export function transact(command:Record<string,unknown>){
     const fingerprint=digest(JSON.stringify(originalCommand));
     const prior=d.prepare("SELECT fingerprint FROM requests WHERE id=?").get(request);
     if(prior)state.requests[request]=prior.fingerprint===fingerprint?JSON.stringify(command):"conflict";
-    if(!prior&&(command.action==="proof"||command.action==="measure")&&(
-      d.prepare("SELECT value FROM metadata WHERE key='mode'").get()?.value==="live"||
-      state.cases.find(c=>c.id===command.id)?.approval?.operation==="case_lab"
-    )){
+    const mode=d.prepare("SELECT value FROM metadata WHERE key='mode'").get()?.value;
+    const exempt=mode==="demo"&&d.prepare("SELECT value FROM metadata WHERE key='demo.exemptProofSeparation'").get()?.value==="true";
+    const isLab=state.cases.find(c=>c.id===command.id)?.approval?.operation==="case_lab";
+    const enforce=isLab||!exempt;
+    if(!prior&&(command.action==="proof"||command.action==="measure")&&enforce){
       const record=d.prepare("SELECT * FROM source_evidence WHERE reference=? AND case_id=? AND kind=?").get(String(command.source),String(command.id),String(command.action));
       if(!record||record.provider===command.accountId||(command.action==="proof"?record.role!==command.role:record.actual!==command.actual))throw new CycleError(422,"المرجع لا يطابق مستنداً مستقلاً مسجلاً لهذه القضية والإجراء.");
     }
@@ -317,6 +351,8 @@ export function transact(command:Record<string,unknown>){
       const c=state.cases.find(c=>c.id===command.id);
       if(c){
         saveCase(d,c,String(command.accountId),fingerprint);
+        if(command.action==="set-period"&&typeof c.periodDays==="number")
+          d.prepare("INSERT INTO case_periods VALUES(?,?) ON CONFLICT(case_id) DO UPDATE SET period_days=excluded.period_days").run(c.id,c.periodDays);
         if(command.action==="retry"){
           const carryMeasurement=c.approval?.operation==="case_lab"
             ? {operation:"case_lab",provenance:c.approval.provenance} : {};
@@ -331,7 +367,14 @@ export function transact(command:Record<string,unknown>){
         request,selectedCase?.id??null,String(command.action),String(command.accountId),new Date().toISOString(),JSON.stringify(authorization));
     }
     const result=current(d,state);d.exec("COMMIT");return result;
-  }catch(e){d.exec("ROLLBACK");throw e;}
+     }catch(e){
+     try{d.exec("ROLLBACK");}catch{}
+     if(e instanceof TransitionRejection){
+       const r=e as {details:{caseId:string;actor:string;action:string;fromStage:string;reason:string};status:number};
+       try{d.prepare("INSERT INTO transition_rejections(case_id,actor,action,from_stage,reason,attempted_at) VALUES(?,?,?,?,?,?)").run(r.details.caseId,r.details.actor,r.details.action,r.details.fromStage,r.details.reason,new Date().toISOString());}catch(logErr){console.error("rejection log failed",logErr);}
+     }
+     throw e;
+   }
 }
 export {saveCase};
 
