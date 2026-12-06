@@ -167,7 +167,7 @@ with sync_playwright() as p:
     page.get_by_role("button",name="احفظ محفظة الأعمال").click()
     expect(page.get_by_role("heading",name="تحسين مسارات البصرة")).to_be_visible()
     page.get_by_label("تجميع حسب").select_option("market")
-    expect(page.get_by_role("row").filter(has_text="البصرة")).to_contain_text("100 د.ع")
+    expect(page.get_by_role("row").filter(has_text="البصرة").filter(has_text="دقة التسليم")).to_contain_text("100 د.ع")
     page.get_by_label("نتيجة التحسين").select_option(label="رفع جودة التوزيع · دقة التسليم (60 ← 95 ٪)")
     page.get_by_label("سقف الميزانية",exact=False).fill("120")
     page.get_by_label("سقف ساعات العمل").fill("4")
