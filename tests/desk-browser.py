@@ -74,7 +74,7 @@ with sync_playwright() as p:
     expect(page.get_by_text("هذه المساحة خارج صلاحيات الحساب.")).to_be_visible()
     page.set_viewport_size({"width":390,"height":844})
     page.goto(ORIGIN+"/command-room")
-    expect(page.get_by_text("أين تتسع فجوة المساهمة؟")).to_be_visible()
+    expect(page.get_by_text("أين تتسع فجوة المساهمة؟").first).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
     page.get_by_role("button",name="القائمة",exact=True).click()
     menu=page.get_by_role("dialog")
