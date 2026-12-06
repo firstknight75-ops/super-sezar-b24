@@ -263,8 +263,6 @@ export function db(){
       d.exec("DROP INDEX IF EXISTS active_subject; CREATE UNIQUE INDEX IF NOT EXISTS active_subject ON cases(topic,subjectId,city,zone) WHERE subjectId IS NOT NULL AND stage NOT IN ('closed','rejected');");
     d.exec("DROP INDEX IF EXISTS scenario_runs_input");
     d.exec(`UPDATE OR IGNORE scenario_runs SET input_fingerprint=json_extract(snapshot,'$.provenance.inputFingerprint')
-    d.exec(`CREATE UNIQUE INDEX IF NOT EXISTS scenario_runs_input ON scenario_runs(case_id,case_version,operation,actor,input_fingerprint,json_extract(snapshot,'$.provenance.origin'));
-      UPDATE OR IGNORE scenario_runs SET input_fingerprint=json_extract(snapshot,'$.provenance.inputFingerprint')
       WHERE input_fingerprint IS NULL AND json_extract(snapshot,'$.provenance.inputFingerprint') IS NOT NULL;`);
     d.exec(`UPDATE OR IGNORE scenario_runs SET origin=json_extract(snapshot,'$.provenance.origin')
       WHERE origin IS NULL AND json_extract(snapshot,'$.provenance.origin') IS NOT NULL;`);
