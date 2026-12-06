@@ -42,6 +42,10 @@ export function canManage(actor: AppUser, target: AppUser) {
 export function canGrantPermissions(actor: AppUser, target: AppUser) {
   return allowed(actor, "users_admin") && actor.id !== target.id;
 }
+// Only the owner holds the company pulse, and it is the door to strategy. The
+// owner has no users_admin, so a revoked pulse could not be restored by them.
+export const mayRevoke = (target: AppUser, key: PermissionKey) =>
+  !(target.role === "gm" && ownersOnly.includes(key));
 
 // Strategy is company-wide. City-scoped users keep access to their regional KPI view.
 export const mayReadStrategy=(user:AppUser)=>!user.cities?.length&&(allowed(user,"pulse")||allowed(user,"dashboard"));

@@ -31,6 +31,10 @@ test("account changes persist, isolate each identity and restrict active session
     assert.ok(!(await (await request("access/session",owner)).json()).user.permissions.includes("group"));
     assert.equal((await request("access/users",admin,{action:"permission",id:"U-001",key:"group",granted:true})).status,200);
     assert.ok((await (await request("access/session",owner)).json()).user.permissions.includes("group"));
+    // نبض الشركة is the owner's only way into strategy and nobody else can
+    // restore it, so it is not revocable even by the app manager.
+    assert.equal((await request("access/users",admin,{action:"permission",id:"U-001",key:"pulse",granted:false})).status,422);
+    assert.ok((await (await request("access/session",owner)).json()).user.permissions.includes("pulse"));
     assert.equal((await request("access/users",admin,{action:"cities",id:"U-001",cities:["البصرة"]})).status,200);
     assert.deepEqual((await (await request("access/session",owner)).json()).user.cities,["البصرة"]);
     assert.equal((await request("access/users",admin,{action:"cities",id:"U-001",cities:[]})).status,200);

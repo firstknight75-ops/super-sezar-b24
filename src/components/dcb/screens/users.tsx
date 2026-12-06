@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Check, ChevronDown, KeyRound, Search, ShieldCheck, UserPlus, UsersRound } from "lucide-react";
 import { accessRequest } from "@/components/dcb/account-session";
-import { allowed, canGrantPermissions, canManage, isGrantable } from "@/lib/access/policy";
+import { allowed, canGrantPermissions, canManage, isGrantable, mayRevoke } from "@/lib/access/policy";
 import { permissionLabels, roleLabels } from "@/lib/dcb/data";
 import { useDcb } from "@/lib/dcb/store";
 import type { AppUser, PermissionKey } from "@/lib/dcb/types";
@@ -121,8 +121,10 @@ export function UsersScreen() {
             <h4>الشاشات والخدمات</h4>
             <div className="erp-permission-grid">{all.filter(key => isGrantable(user.role, key)).map(key => {
               const granted = user.permissions.includes(key);
+              const locked = granted && !mayRevoke(user, key);
               return <label key={key}>
-                <input type="checkbox" checked={granted} disabled={!grants || busy}
+                <input type="checkbox" checked={granted} disabled={!grants || busy || locked}
+                  title={locked ? "أساسية للمالك — لا تُسحب" : undefined}
                   onChange={e => void save({ action: "permission", id: user.id, key, granted: e.target.checked },
                     (e.target.checked ? "مُنحت صلاحية " : "سُحبت صلاحية ") + permissionLabels[key])}/>
                 <span>{permissionLabels[key]}</span>

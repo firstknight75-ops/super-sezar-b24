@@ -24,6 +24,10 @@ with sync_playwright() as pw:
     box = owner_row(page).get_by_label(PERMISSION, exact=True)
     expect(box).to_be_checked()
     assert box.is_enabled(), "the owner's permission toggle is still disabled"
+    # نبض الشركة opens strategy for the owner and cannot be taken away.
+    pulse = owner_row(page).get_by_label("نبض الشركة", exact=True)
+    expect(pulse).to_be_checked()
+    assert pulse.is_disabled(), "the owner's company pulse can still be revoked"
 
     # The box is server-confirmed: it flips only after the save returns.
     box.click()

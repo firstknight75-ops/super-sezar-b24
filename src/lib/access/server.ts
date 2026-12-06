@@ -7,7 +7,7 @@ import { permissionLabels, permissionPresets, seedUsers } from "@/lib/access/see
 import { CycleError } from "@/lib/cycle/actions";
 import { TransitionRejection } from "@/lib/cycle/transitions";
 import type { AppUser, PermissionKey, Role } from "@/lib/dcb/types";
-import { allowed, canGrantPermissions, canManage, isGrantable } from "./policy";
+import { allowed, canGrantPermissions, canManage, isGrantable, mayRevoke } from "./policy";
 
 export class AccessError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -368,6 +368,8 @@ export function updateAccounts(actor: AppUser, input: Record<string, unknown>) {
         const key = input.key as PermissionKey;
         if (typeof key !== "string" || !Object.hasOwn(permissionLabels, key) || !isGrantable(target.role, key) || typeof input.granted !== "boolean")
           throw new AccessError(422, "هذه الصلاحية غير قابلة للتعديل لهذا الدور.");
+        if (!input.granted && !mayRevoke(target, key))
+          throw new AccessError(422, "نبض الشركة أساسي للمالك: بدونه لا يستطيع فتح الاستراتيجية ولا استعادتها.");
         target.permissions = target.permissions.filter(item => item !== key);
         if (input.granted) target.permissions.push(key);
         upsert(db, target);
