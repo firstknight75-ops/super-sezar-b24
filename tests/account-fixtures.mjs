@@ -20,7 +20,10 @@ export async function startTestServer(dir, cycle = join(dir, "history.sqlite"), 
   }});
   let logs = "";
   for (const stream of [child.stdout,child.stderr]) stream.on("data", data => { logs += data; });
-  async function close() { if (child.exitCode === null && child.signalCode === null) { child.kill(); await once(child, "exit"); } }
+  async function close() {
+    if (child.exitCode === null && child.signalCode === null) { child.kill(); await once(child, "exit"); }
+    if (process.env.SEZAR_TEST_LOGS) console.error("[sezar test server]\n" + logs);
+  }
   for (let i = 0; i < 65; i++) {
     try {
       if ((await fetch(base + "/api/access/session")).ok) {

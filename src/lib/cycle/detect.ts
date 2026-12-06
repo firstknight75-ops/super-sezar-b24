@@ -25,11 +25,52 @@ export function observe(r:Record<string,unknown>,actor:string,today:string,inTra
   const baseline=amount(r,"baseline"),actual=amount(r,"actual");
   const d=db();if(!inTransaction)d.exec("BEGIN IMMEDIATE");
   try{
-    d.exec("CREATE TABLE IF NOT EXISTS observations(topic TEXT, subject TEXT,date TEXT, baseline REAL, actual REAL, source TEXT, fingerprint TEXT NOT NULL, PRIMARY KEY(topic,subject,date))");
+    d.exec("CREATE TABLE IF NOT EXISTS observations(topic TEXT, subject TEXT,date TEXT, baseline REAL, actual REAL, source TEXT, fingerprint TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(topic,subject,date))");
+    const columns=d.prepare("PRAGMA table_info(observations)").all().map(item=>String(item.name));
+    if(!columns.includes("version"))d.exec("ALTER TABLE observations ADD COLUMN version INTEGER NOT NULL DEFAULT 1");
     const old=d.prepare("SELECT * FROM observations WHERE topic=? AND subject=? AND date=?").get(topic,subject,date);
     const fingerprint=createHash("sha256").update(JSON.stringify(r)).digest("hex");
-    if(old&&(old.fingerprint!==fingerprint||old.source!==source||old.actual!==actual||old.baseline!==baseline))throw new CycleError(409,"يوجد رصد مختلف لهذا اليوم.");
-    d.prepare("INSERT OR IGNORE INTO observations VALUES(?,?,?,?,?,?,?)").run(topic,subject,date,baseline,actual,source,fingerprint);
+    const reason=typeof r.correction==="string"?r.correction.trim():"";
+    const changed=!!old&&(Number(old.actual)!==actual||Number(old.baseline)!==baseline||String(old.source)!==source);
+    if(old&&old.fingerprint===fingerprint){
+      // Resending the identical record is one observation; it has no new effect.
+    }else if(old&&changed){
+      if(reason.length<12)
+        throw new CycleError(409,"يوجد رصد مختلف لهذا اليوم. أرسل تصحيحًا موثقًا بسبب من 12 حرفًا على الأقل ليُحفظ كإصدار.");
+      {
+      const at=new Date().toISOString();
+      const prior=Number(d.prepare("SELECT MAX(version) AS version FROM observation_revisions WHERE topic=? AND subject=? AND date=?")
+        .get(topic,subject,date)?.version??0);
+      if(!prior)d.prepare("INSERT INTO observation_revisions VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+        .run(topic,subject,date,1,old.baseline,old.actual,old.source,old.fingerprint,"الرصد الأصلي",actor,at);
+      const version=Math.max(prior,1)+1;
+      d.prepare("INSERT INTO observation_revisions VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+        .run(topic,subject,date,version,baseline,actual,source,fingerprint,reason,actor,at);
+      d.prepare("UPDATE observations SET baseline=?,actual=?,source=?,fingerprint=?,version=? WHERE topic=? AND subject=? AND date=?")
+        .run(baseline,actual,source,fingerprint,version,topic,subject,date);
+      d.prepare("UPDATE detections SET baseline=?,actual=? WHERE topic=? AND subject=? AND date=?").run(baseline,actual,topic,subject,date);
+      const city=typeof r.city==="string"?r.city.trim():"",zone=typeof r.zone==="string"?r.zone.trim():"";
+      const affected=new Set(d.prepare("SELECT DISTINCT case_id FROM detections WHERE topic=? AND subject=? AND date=?")
+        .all(topic,subject,date).map(item=>String(item.case_id)));
+      const active=d.prepare("SELECT id FROM cases WHERE topic=? AND subjectId=? AND city=? AND zone=? AND stage NOT IN ('closed','rejected')")
+        .get(topic,subject,city,zone);
+      if(active)affected.add(String(active.id));
+      for(const caseId of affected){
+        d.prepare("INSERT INTO case_metrics(case_id,date,value,source) VALUES(?,?,?,?) ON CONFLICT(case_id,date) DO UPDATE SET value=excluded.value,source=excluded.source")
+          .run(caseId,date,actual,source);
+        const last=d.prepare("SELECT COALESCE(MAX(seq),0) AS seq FROM decision_log WHERE case_id=?").get(caseId) as {seq:number}|undefined;
+        const seq=Number(last?.seq??0)+1;
+        d.prepare("INSERT INTO decision_log(case_id,seq,action,actor,at,note,actor_id,event_id) VALUES(?,?,?,?,?,?,?,?)")
+          .run(caseId,seq,"تصحيح رصد",actor,at,`${date}: القيمة ${old.actual} ← ${actual} (إصدار ${version}) · ${reason}`,actor,randomUUID());
+      }
+      }
+    }else if(old){
+      throw new CycleError(409,"يوجد رصد مختلف لهذا اليوم: نفس التاريخ بعنوان نطاق أو حقول مختلفة.");
+    }else{
+      d.prepare("INSERT INTO observations(topic,subject,date,baseline,actual,source,fingerprint,version) VALUES(?,?,?,?,?,?,?,1)")
+        .run(topic,subject,date,baseline,actual,source,fingerprint);
+    }
+
     if(!old&&d.prepare("SELECT 1 FROM observations WHERE topic=? AND subject=? AND date>?").get(topic,subject,date))throw new CycleError(409,"أرسل الرصد بترتيب التاريخ.");
     // Collect new source scopes without changing legacy matching or merging case history.
     const city=typeof r.city==="string" ? r.city.trim() : "";
@@ -103,6 +144,9 @@ export function observe(r:Record<string,unknown>,actor:string,today:string,inTra
       if(!["transfer","pricing","demand","expiry","comparison","portfolio","portfolio_batch"].includes(String(scenario.operation))||!scenario.input||typeof scenario.input!=="object"||Array.isArray(scenario.input))throw new CycleError(422,"راجع مدخلات السيناريو.");
       d.prepare("INSERT INTO scenario_inputs VALUES(?,?,?,?) ON CONFLICT(case_id,operation) DO UPDATE SET input=excluded.input, source=excluded.source").run(active,String(scenario.operation),source,JSON.stringify(scenario.input));
     }
-    if(!inTransaction)d.exec("COMMIT");return {source,date,caseId:caseId??null};
+    const version=Number(d.prepare("SELECT version FROM observations WHERE topic=? AND subject=? AND date=?")
+      .get(topic,subject,date)?.version??1);
+    if(!inTransaction)d.exec("COMMIT");
+    return {source,date,caseId:caseId??null,version,corrected:changed};
   }catch(e){if(!inTransaction)d.exec("ROLLBACK");throw e;}
 }

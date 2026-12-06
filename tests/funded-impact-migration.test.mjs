@@ -37,7 +37,10 @@ test("legacy funded impact rows gain share=1 and basis='legacy', and the databas
   const server=await startTestServer(folder,cycle,false,{});
   try{
     const response=await fetch(server.base+"/api/health");
-    assert.deepEqual(await response.json(),{ready:true});
+    const health=await response.json();
+    assert.equal(health.ready,true);
+    assert.equal(health.database,true);
+    assert.equal(health.administrator,true);
   }finally{await server.close();}
 
   const d=new DatabaseSync(cycle);
@@ -50,6 +53,22 @@ test("legacy funded impact rows gain share=1 and basis='legacy', and the databas
     assert.throws(()=>d.prepare(insert).run(...row("C-UNKNOWN",1,"unknown")),/basis/);
     assert.throws(()=>d.prepare(insert).run(...row("C-LEGACY",1,"legacy")),/basis/);
     assert.throws(()=>d.prepare(insert).run(...row("C-DIRECT",0.5,"direct")),/نسبة 1/);
+
+    // The versioned ledger copies the legacy attribution and enforces the 100% cap.
+    assert.deepEqual({...d.prepare("SELECT work_id AS workId,share,basis,version FROM funded_impact_share WHERE case_id='C-OLD'").get()},
+      {workId:"W-OLD",share:1,basis:"legacy",version:1});
+    const ledger=(id,work,share,version)=>d.prepare(`INSERT INTO funded_impact_share
+      (id,case_id,work_id,kr_id,funding_id,reference,impact,end_day,share,basis,rationale,actor,at,version)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,"C-SHARE",work,"K","F","REF-"+work,10,"2026-01-02",share,"shared","سبب موثق","u","t",version);
+    ledger("S1","W-A",0.6,1);
+    ledger("S2","W-B",0.4,1);
+    assert.throws(()=>ledger("S3","W-C",0.1,1),/100٪/);
+    assert.throws(()=>ledger("S4","W-A",0.8,2),/100٪/);
+    ledger("S5","W-A",0.55,2);
+    assert.equal(d.prepare("SELECT COUNT(*) n FROM funded_impact_share WHERE case_id='C-SHARE'").get().n,3);
+    const latestTotal=d.prepare(`SELECT SUM(s.share) total FROM funded_impact_share s WHERE s.case_id='C-SHARE'
+      AND s.version=(SELECT MAX(t.version) FROM funded_impact_share t WHERE t.case_id=s.case_id AND t.work_id=s.work_id)`).get().total;
+    assert.ok(Math.abs(latestTotal-0.95)<1e-9);
   }finally{d.close();}
   await rm(folder,{recursive:true,force:true});
 });

@@ -227,6 +227,47 @@ export function db(){
       CREATE TRIGGER IF NOT EXISTS funded_impact_direct_full BEFORE INSERT ON funded_case_impact
         WHEN NEW.basis='direct' AND NEW.share<>1
         BEGIN SELECT RAISE(ABORT,'الأثر المباشر يعني نسبة 1'); END;
+      CREATE TABLE IF NOT EXISTS funded_impact_share(
+        id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL,
+        work_id TEXT NOT NULL, kr_id TEXT NOT NULL,
+        funding_id TEXT NOT NULL,
+        reference TEXT NOT NULL,
+        impact REAL NOT NULL, end_day TEXT NOT NULL,
+        share REAL NOT NULL, basis TEXT NOT NULL,
+        rationale TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        UNIQUE(case_id,work_id,version)
+      );
+      CREATE TRIGGER IF NOT EXISTS funded_share_no_update BEFORE UPDATE ON funded_impact_share
+        BEGIN SELECT RAISE(ABORT,'immutable'); END;
+      CREATE TRIGGER IF NOT EXISTS funded_share_no_delete BEFORE DELETE ON funded_impact_share
+        BEGIN SELECT RAISE(ABORT,'immutable'); END;
+      CREATE TRIGGER IF NOT EXISTS funded_share_range BEFORE INSERT ON funded_impact_share
+        WHEN NEW.share IS NULL OR NEW.share <= 0 OR NEW.share > 1
+        BEGIN SELECT RAISE(ABORT,'funded_impact_share.share خارج النطاق'); END;
+      CREATE TRIGGER IF NOT EXISTS funded_share_basis BEFORE INSERT ON funded_impact_share
+        WHEN NEW.basis IS NULL OR NEW.basis NOT IN ('direct','shared','allocated','estimated','legacy')
+        BEGIN SELECT RAISE(ABORT,'funded_impact_share.basis غير معروف'); END;
+      CREATE TRIGGER IF NOT EXISTS funded_share_direct_full BEFORE INSERT ON funded_impact_share
+        WHEN NEW.basis='direct' AND NEW.share<>1
+        BEGIN SELECT RAISE(ABORT,'الأثر المباشر يعني نسبة 1'); END;
+      CREATE TRIGGER IF NOT EXISTS funded_share_total BEFORE INSERT ON funded_impact_share
+        WHEN (SELECT COALESCE(SUM(s.share),0) FROM funded_impact_share s
+              WHERE s.case_id=NEW.case_id AND s.work_id<>NEW.work_id
+                AND s.version=(SELECT MAX(t.version) FROM funded_impact_share t
+                               WHERE t.case_id=s.case_id AND t.work_id=s.work_id)) + NEW.share > 1.0000001
+        BEGIN SELECT RAISE(ABORT,'مجموع حصص أثر القضية يتجاوز 100٪'); END;
+      CREATE TABLE IF NOT EXISTS observation_revisions(
+        topic TEXT NOT NULL, subject TEXT NOT NULL, date TEXT NOT NULL, version INTEGER NOT NULL,
+        baseline REAL NOT NULL, actual REAL NOT NULL, source TEXT NOT NULL, fingerprint TEXT NOT NULL,
+        reason TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL,
+        PRIMARY KEY(topic,subject,date,version)
+      );
+      CREATE TRIGGER IF NOT EXISTS observation_revisions_no_update BEFORE UPDATE ON observation_revisions
+        BEGIN SELECT RAISE(ABORT,'immutable'); END;
+      CREATE TRIGGER IF NOT EXISTS observation_revisions_no_delete BEFORE DELETE ON observation_revisions
+        BEGIN SELECT RAISE(ABORT,'immutable'); END;
       CREATE TABLE IF NOT EXISTS detection_policy(
         detection_id TEXT PRIMARY KEY REFERENCES detections(id), rule TEXT NOT NULL
       );
@@ -254,6 +295,12 @@ export function db(){
     const impactColumns=d.prepare("PRAGMA table_info(funded_case_impact)").all().map(x=>String(x.name));
     if(!impactColumns.includes("share"))d.exec("ALTER TABLE funded_case_impact ADD COLUMN share REAL NOT NULL DEFAULT 1");
     if(!impactColumns.includes("basis"))d.exec("ALTER TABLE funded_case_impact ADD COLUMN basis TEXT NOT NULL DEFAULT 'legacy'");
+    // Each legacy single-work attribution becomes version 1 of the share ledger,
+    // so old cases keep their recorded share and can gain further works later.
+    d.exec(`INSERT OR IGNORE INTO funded_impact_share
+      (id,case_id,work_id,kr_id,funding_id,reference,impact,end_day,share,basis,rationale,actor,at,version)
+      SELECT 'legacy-'||case_id,case_id,work_id,kr_id,funding_id,reference,impact,end_day,share,basis,rationale,actor,at,1
+      FROM funded_case_impact`);
     const caseColumns=d.prepare("PRAGMA table_info(cases)").all().map(x=>String(x.name));
     if(caseColumns.includes("topic")&&caseColumns.includes("subjectId")&&caseColumns.includes("city")&&caseColumns.includes("zone"))
       // active_subject: فهرس فريد على (topic,subjectId,city,zone) للقضايا النشطة.

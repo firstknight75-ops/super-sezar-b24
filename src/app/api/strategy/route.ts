@@ -82,7 +82,7 @@ export async function POST(request:Request){
         secondaryId!==null&&(secondaryId===resultId||!results.some(metric=>metric.id===secondaryId)))
         return respond({error:"اختر نتيجة رئيسية موجودة، ونتيجة أخرى إن أردت مقارنة الأثر الثانوي."},422);
       const allocation=allocateStrategicPortfolio(previous.portfolio??emptyPortfolio,parsed.data);
-      if(!allocation)return respond({error:"يدعم التحسين حتى 16 مرشحًا ذوي تقدير لكل نتيجة. قلّل المرشحين النشطين لهذه المقارنة."},422);
+      if(!allocation)return respond({error:"تجاوزت المحفظة حد التشغيل (100 عمل لكل نتيجة). راجع الأعمال المرشحة."},422);
       if(!mayEditStrategy(user)||!allocation.base.items.length&&!allocation.reduced.items.length)
         return respond({...allocation,runId:null});
       const runId=randomUUID();
@@ -128,7 +128,9 @@ export async function POST(request:Request){
         return respond({error:"تم حفظ نسخة أحدث. أعد تحميلها قبل تعديل الاستراتيجية."},409);
       const results=new Set(document.objectives.flatMap(o=>o.metrics.filter(m=>m.kind==="kr").map(m=>m.id)));
       const work=new Map(document.portfolio?.work.map(item=>[item.id,item.resultId])??[]);
-      if(d.prepare("SELECT work_id,kr_id FROM funded_case_impact").all().some(row=>work.get(String(row.work_id))!==row.kr_id))
+      const attributed=[...d.prepare("SELECT work_id,kr_id FROM funded_impact_share").all(),
+        ...d.prepare("SELECT work_id,kr_id FROM funded_case_impact").all()];
+      if(attributed.some(row=>work.get(String(row.work_id))!==row.kr_id))
         return respond({error:"حافظ على رابط العمل الذي يحمل أثرًا ممولًا موثقًا ونتيجته."},409);
       const pending=d.prepare(`SELECT DISTINCT n.id,n.kind,n.parent_id FROM governance_node n
         JOIN raid_item i ON i.node_id=n.id WHERE i.status IN ('open','submitted')`).all();

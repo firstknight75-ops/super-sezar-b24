@@ -155,7 +155,7 @@ function FundedImpact({item,data,onSaved}:{item:StrategicWork;data:StrategyView;
     setBusy(true);setError("");
     try{
       const response=await fetch("/api/strategy",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({...fields,share:Number(fields.share),action:"funded-impact",workId:item.id})});
+        body:JSON.stringify({...fields,share:Number(fields.share),correct:fields.correct==="true",action:"funded-impact",workId:item.id})});
       const body=await response.json();
       if(!response.ok)throw Error(body.error);
       onSaved(body);form.reset();
@@ -164,6 +164,7 @@ function FundedImpact({item,data,onSaved}:{item:StrategicWork;data:StrategyView;
   }
   return <>
     {impact.map(row=><p key={row.caseId}>أثر القضية الموثّق {number(row.impact)} د.ع · المنسوب لهذا العمل {number(row.impact*row.share)} د.ع ({number(row.share*100)}٪)
+      {row.version>1?" · نسخة الإسناد "+row.version:""}
       {" · "}أساس النسبة {impactBasisLabels[row.basis as ImpactBasis]??row.basis} · {row.endDay} · {row.reference} · {row.rationale}
       {" "}<Link href={"/cases/"+encodeURIComponent(row.caseId)}>القضية</Link>
       {" "}<Link href={"/raid#raid-"+row.fundingId}>اعتماد التمويل</Link>
@@ -179,7 +180,8 @@ function FundedImpact({item,data,onSaved}:{item:StrategicWork;data:StrategyView;
         </select></label>
         <label>نسبة الأثر المنسوب لهذا العمل<input name="share" type="number" required min="0.01" max="1" step="0.05" defaultValue="1"/></label>
         <label>أساس إسناد المساهمة إلى العمل<textarea name="rationale" required minLength={12} maxLength={600}/></label>
-        <p>النسبة بين 0 و1. لا تُقبل «الأثر الكامل» إلا بنسبة 1؛ وللنتائج التي تتشارك فيها عدة أعمال اختر «نتيجة مشتركة» وحدّد النسبة الموثقة.</p>
+        {impact.length>0&&<label><input type="checkbox" name="correct" value="true"/>تصحيح الإسناد السابق لهذا العمل (تبقى النسخة القديمة في السجل)</label>}
+        <p>النسبة بين 0 و1. لا تُقبل «الأثر الكامل» إلا بنسبة 1؛ وللنتائج التي تتشارك فيها عدة أعمال اختر «نتيجة مشتركة» وحدّد النسبة الموثقة. مجموع نسب القضية عبر الأعمال لا يتجاوز 100٪.</p>
         <p>يسجّل الرابط الأثر المالي الموثّق من القضية. تُقرأ قيمة المؤشر بوحدته من مصدر النتيجة الرئيسية.</p>
         {error&&<p role="alert">{error}</p>}
         <button className="cc-btn" disabled={busy}>احفظ مرجع الأثر</button>

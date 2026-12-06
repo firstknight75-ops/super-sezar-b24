@@ -29,7 +29,11 @@ test("commercial mode verifies fiscal data, closes a case, links funded impact a
       assert.equal(response.status,status,JSON.stringify(value));
       return value;
     }
-    assert.deepEqual(await call("health"),{ready:true});
+    const health=await call("health");
+    assert.equal(health.ready,true);
+    assert.equal(health.database,true);
+    assert.equal(health.administrator,true);
+    assert.equal(health.mode,"live");
     const today=(await call("cycle",gm)).today;
     const date=offset=>new Date(Date.parse(today)+offset*86400000).toISOString().slice(0,10);
     async function intake(dataset,rows,expected=true){
@@ -59,6 +63,15 @@ test("commercial mode verifies fiscal data, closes a case, links funded impact a
     const {caseId}=await call("observations",admin,caseInput);
     await call("observations",admin,{...caseInput,city:"بغداد",date:date(-1),source:"AR-2"},409);
     const readCase=async()=>(await call("cycle",gm)).cases.find(item=>item.id===caseId);
+    // A late, documented correction is a new revision that recalculates the day
+    // everywhere it fed and leaves the original in the revision table.
+    const corrected=await call("observations",admin,{...caseInput,actual:150,
+      correction:"تصحيح كشف الذمم الوارد متأخرًا من المالية"});
+    assert.deepEqual({version:corrected.version,corrected:corrected.corrected},{version:2,corrected:true});
+    const afterCorrection=await readCase();
+    assert.equal(afterCorrection.metrics.find(item=>item.date===today).value,150);
+    assert.ok(afterCorrection.log.some(item=>item.action==="تصحيح رصد"));
+    await call("observations",admin,caseInput,409);
     const action=async(cookie,action,data={},status=200)=>call("cycle",cookie,
       {id:caseId,action,version:(await readCase()).version,request:randomUUID(),...data},status);
     assert.deepEqual((await readCase()).tasks.map(item=>item.role),["sales","finance"]);
@@ -71,14 +84,17 @@ test("commercial mode verifies fiscal data, closes a case, links funded impact a
         shiftQueue:{stations:1,shiftMinutes:30,serviceMinutes:10,jobs:5,arrivalMinutes:0}}],
     });
     assert.deepEqual(result.result.options[1].shiftQueue,{completed:3,remaining:2,unstarted:2,averageWait:10,p90Wait:20,utilization:1});
-    const kr=randomUUID(),work=randomUUID();
+    const kr=randomUUID(),work=randomUUID(),work2=randomUUID();
     const document={vision:"",mission:"",objectives:[{id:randomUUID(),title:"تحسين مساهمة العملاء",owner:"الإدارة",
       start:date(-4),end:date(10),metrics:[{id:kr,kind:"kr",title:"صافي المساهمة",direction:"increase",baseline:0,target:1000,
         source:{mode:"manual",unit:"د.ع",actual:null,day:null,reference:""}}]}]};
     await call("strategy",gm,{version:0,document});
     const portfolio={synergies:[],work:[{id:work,title:"تسوية عملاء الجملة",kind:"project",resultId:kr,
-      mechanism:"تقليل خسارة التعثر المالي",department:"finance",market:"البصرة",budget:100,hours:1,status:"candidate",
-      estimate:400,estimateSource:"دراسة تسوية",secondary:null,observation:null}]};
+      mechanism:"تقليل خسارة التعثر المالي",department:"finance",market:"البصرة",budget:40,hours:1,status:"candidate",
+      estimate:400,estimateSource:"دراسة تسوية",secondary:null,observation:null},
+      {id:work2,title:"متابعة التحصيل الميداني",kind:"project",resultId:kr,
+      mechanism:"زيارات تحصيل مبكرة للمتأخرين",department:"finance",market:"البصرة",budget:30,hours:1,status:"candidate",
+      estimate:300,estimateSource:"دراسة تحصيل",secondary:null,observation:null}]};
     await call("strategy",gm,{action:"portfolio",version:1,portfolio});
     const run=await call("strategy",gm,{action:"allocate",resultId:kr,secondaryId:null,budget:100,hours:1,cut:0});
     const raid=(cookie,data,status)=>call("raid",cookie,data,status);
@@ -93,15 +109,23 @@ test("commercial mode verifies fiscal data, closes a case, links funded impact a
     const executor=await role("منفذ طلب التمويل","sales.lead");
     await raid(gm,{action:"owner",nodeId:kr,scope:"budget_approval",roleId:owner});
     const created=await raid(gm,{action:"create",nodeId:kr,scope:"budget_approval",kind:"decision",title:"طلب تمويل",
-      detail:"تسوية الذمم للعميل",due:date(2),executorRole:executor,amount:100,currency:"IQD",
+      detail:"تسوية الذمم للعميل",due:date(2),executorRole:executor,amount:40,currency:"IQD",
       source:{type:"portfolio",runId:run.runId,variant:"base"}});
     const fundingId=created.sources.find(row=>row.runId===run.runId).itemId;
     await raid(sales,{action:"submit",id:fundingId,reason:"تقديم طلب التسوية"});
     await raid(finance,{action:"decide",id:fundingId,accepted:true,reason:"اعتماد مبلغ التسوية"});
     const duplicateRun=await call("strategy",gm,{action:"allocate",resultId:kr,secondaryId:null,budget:100,hours:1,cut:0});
     await raid(gm,{action:"create",nodeId:kr,scope:"budget_approval",kind:"decision",title:"طلب تمويل متكرر",
-      detail:"تسوية الذمم للعميل",due:date(2),executorRole:executor,amount:100,currency:"IQD",
+      detail:"تسوية الذمم للعميل",due:date(2),executorRole:executor,amount:40,currency:"IQD",
       source:{type:"portfolio",runId:duplicateRun.runId,variant:"base"}},409);
+    // The second work runs on its own package so it can hold its own funding.
+    const secondRun=await call("strategy",gm,{action:"allocate",resultId:kr,secondaryId:null,budget:35,hours:1,cut:0});
+    const secondCreated=await raid(gm,{action:"create",nodeId:kr,scope:"budget_approval",kind:"decision",
+      title:"طلب تمويل التحصيل",detail:"متابعة تحصيل المتأخرين",due:date(2),executorRole:executor,amount:30,
+      currency:"IQD",source:{type:"portfolio",runId:secondRun.runId,variant:"base"}});
+    const secondFunding=secondCreated.sources.find(row=>row.runId===secondRun.runId).itemId;
+    await raid(sales,{action:"submit",id:secondFunding,reason:"تقديم طلب التحصيل"});
+    await raid(finance,{action:"decide",id:secondFunding,accepted:true,reason:"اعتماد مبلغ التحصيل"});
     const link={action:"funded-impact",caseId,workId:work,fundingId,share:1,basis:"direct",
       rationale:"التسوية تخص العميل والفرع الواردين في المشروع."};
     assert.equal((await call("strategy",gm,{...link,share:0.5},422)).error!==undefined,true);
@@ -136,6 +160,14 @@ test("commercial mode verifies fiscal data, closes a case, links funded impact a
     assert.equal(attribution.objectives[0].metrics[0].reading.actual,null);
     await call("strategy",gm,link,409);
     await call("strategy",gm,{action:"portfolio",version:2,portfolio:{work:[],synergies:[]}},409);
+    // A second funded work shares the same case evidence; the ledger keeps both
+    // shares and refuses anything that would take the case past 100%.
+    const shared=await call("strategy",gm,{...link,workId:work2,fundingId:secondFunding,basis:"shared",share:0.4});
+    assert.equal(shared.caseImpact.length,2);
+    assert.equal(Math.round(shared.caseImpact.reduce((sum,row)=>sum+row.share,0)*100)/100,1);
+    assert.deepEqual(shared.caseImpact.map(row=>row.workId).sort(),[work,work2].sort());
+    await call("strategy",gm,{...link,workId:work2,fundingId:secondFunding,basis:"shared",share:0.4},409);
+    await call("strategy",gm,{...link,workId:work2,fundingId:secondFunding,basis:"shared",share:0.6,correct:true},422);
     const reads=await Promise.all(Array.from({length:20},()=>call("strategy",gm)));
     assert.ok(reads.every(data=>data.caseImpact[0].caseId===caseId));
     await server.close();

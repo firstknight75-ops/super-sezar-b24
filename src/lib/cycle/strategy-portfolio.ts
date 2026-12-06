@@ -60,19 +60,24 @@ export const allocationInput=z.object({resultId:id,secondaryId:id.nullable(),bud
 
 type AllocationInput=z.infer<typeof allocationInput>;
 
+// Portfolio size is bounded by the document schema (100 works per result).
+// Up to 16 candidates are solved exactly; larger groups use a deterministic
+// greedy plus swap search so a saved portfolio is never rejected for size.
+export const portfolioCandidateLimit=100;
+export const portfolioExactLimit=16;
+
 // For small decision groups, enumerate every feasible subset, including pairs
 // whose modeled combined impact can exceed either standalone contribution.
 export function allocateStrategicPortfolio(portfolio:StrategicPortfolio,input:AllocationInput){
   const group=portfolio.work.filter(item=>item.resultId===input.resultId&&item.status==="candidate");
   const candidates=group.filter(item=>item.estimate!==null);
-  if(candidates.length>16)return null;
+  if(candidates.length>portfolioCandidateLimit)return null;
   const indices=new Map(candidates.map((item,index)=>[item.id,index]));
-  const bonuses=portfolio.synergies.flatMap(pair=>{
-    const first=indices.get(pair.first),second=indices.get(pair.second);
-    return first===undefined||second===undefined?[]:[{mask:(1<<first)|(1<<second),impact:pair.impact}];
-  });
+  const pairs=portfolio.synergies.filter(pair=>indices.has(pair.first)&&indices.has(pair.second));
+  const bonuses=pairs.map(pair=>({mask:(1<<indices.get(pair.first)!)|(1<<indices.get(pair.second)!),impact:pair.impact}));
+  const exact=candidates.length<=portfolioExactLimit;
 
-  function solve(budget:number){
+  function exactSolve(budget:number){
     let best={items:[] as StrategicWork[],budget:0,hours:0,impact:0,synergy:0};
     for(let mask=1;mask<(1<<candidates.length);mask++){
       const items=candidates.filter((_,i)=>(mask&(1<<i))!==0);
@@ -84,13 +89,60 @@ export function allocateStrategicPortfolio(portfolio:StrategicPortfolio,input:Al
       if(impact>best.impact||(impact===best.impact&&(spend<best.budget||(spend===best.budget&&hours<best.hours))))
         best={items,budget:spend,hours,impact,synergy};
     }
+    return best;
+  }
+
+  // Deterministic heuristic for larger groups: greedy marginal impact per
+  // budget unit, then single swaps that improve the modeled impact. Ties are
+  // broken by candidate order, so the same portfolio always yields one answer.
+  function heuristicSolve(budget:number){
+    const measure=(items:StrategicWork[])=>{
+      const ids=new Set(items.map(item=>item.id));
+      const synergy=pairs.reduce((sum,pair)=>sum+(ids.has(pair.first)&&ids.has(pair.second)?pair.impact:0),0);
+      return {impact:items.reduce((sum,item)=>sum+(item.estimate??0),synergy),synergy};
+    };
+    const spend=(items:StrategicWork[])=>items.reduce((sum,item)=>sum+item.budget,0);
+    const hours=(items:StrategicWork[])=>items.reduce((sum,item)=>sum+item.hours,0);
+    const fits=(items:StrategicWork[])=>spend(items)<=budget&&hours(items)<=input.hours;
+    let chosen:StrategicWork[]=[],rest=[...candidates];
+    for(;;){
+      let pick:{item:StrategicWork;gain:number}|null=null;
+      for(const item of rest){
+        const next=[...chosen,item];
+        if(!fits(next))continue;
+        const gain=measure(next).impact-measure(chosen).impact;
+        if(!pick||gain>pick.gain+(1e-9)||
+          Math.abs(gain-pick.gain)<=1e-9&&(item.budget<pick.item.budget||
+            item.budget===pick.item.budget&&item.id<pick.item.id))pick={item,gain};
+      }
+      if(!pick||pick.gain<=1e-9)break;
+      chosen.push(pick.item);rest=rest.filter(item=>item.id!==pick!.item.id);
+    }
+    for(let pass=0;pass<3;pass++){
+      let improved=false;
+      for(const out of chosen)for(const inside of rest){
+        const next=chosen.filter(item=>item.id!==out.id).concat(inside);
+        if(!fits(next))continue;
+        if(measure(next).impact>measure(chosen).impact+1e-9){
+          chosen=next;rest=rest.filter(item=>item.id!==inside.id).concat(out);improved=true;
+        }
+      }
+      if(!improved)break;
+    }
+    const modeled=measure(chosen);
+    return {items:chosen,budget:spend(chosen),hours:hours(chosen),impact:modeled.impact,synergy:modeled.synergy};
+  }
+
+  function solve(budget:number){
+    const best=exact?exactSolve(budget):heuristicSolve(budget);
     const secondary=best.items.filter(item=>item.secondary?.resultId===input.secondaryId);
     return {...best,limit:budget,secondaryImpact:secondary.reduce((sum,item)=>sum+(item.secondary?.impact??0),0),
       secondaryMissing:best.items.length-secondary.length};
   }
 
   const reducedBudget=Math.floor(input.budget*(100-input.cut)/100);
-  return {base:solve(input.budget),reduced:solve(reducedBudget),missingEstimates:group.length-candidates.length};
+  return {base:solve(input.budget),reduced:solve(reducedBudget),missingEstimates:group.length-candidates.length,
+    method:exact?"exact" as const:"heuristic" as const,candidateLimit:portfolioCandidateLimit};
 }
 
 export function portfolioHeatmap(portfolio:StrategicPortfolio,groupBy:"department"|"market"){

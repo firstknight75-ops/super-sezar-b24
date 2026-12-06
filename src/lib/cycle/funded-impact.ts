@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { AccessError } from "@/lib/access/server";
 import { mayReadCase } from "@/lib/access/policy";
@@ -11,11 +12,14 @@ export const impactInput=z.object({
   workId:z.string().uuid(), fundingId:z.string().uuid(), caseId:z.string().trim().min(1).max(180),
   rationale:z.string().trim().min(12).max(600),
   share:z.number().gt(0).lte(1), basis:impactBasisInput,
+  // A repeat of the same case+work is refused unless the caller records a
+  // correction; the earlier row stays in the ledger as the previous version.
+  correct:z.boolean().optional(),
 }).refine(item=>item.basis!=="direct"||item.share===1,{path:["share"],
   message:"الأثر الكامل المنسوب مباشرة يعني نسبة 1."});
 type Funding={id:string;title:string;krId:string;workId:string};
 type Impact={
-  caseId:string;workId:string;fundingId:string;krId:string;reference:string;impact:number;share:number;basis:string;endDay:string;rationale:string;
+  caseId:string;workId:string;fundingId:string;krId:string;reference:string;impact:number;share:number;basis:string;endDay:string;rationale:string;version:number;
 };
 
 export function acceptedFunding():Funding[]{
@@ -25,8 +29,10 @@ export function acceptedFunding():Funding[]{
 }
 
 export function fundedImpact(user:AppUser){
-  const impacts=db().prepare(`SELECT case_id AS caseId,work_id AS workId,funding_id AS fundingId,kr_id AS krId,
-    reference,impact,share,basis,end_day AS endDay,rationale FROM funded_case_impact ORDER BY end_day DESC`).all() as Impact[];
+  const impacts=db().prepare(`SELECT s.case_id AS caseId,s.work_id AS workId,s.funding_id AS fundingId,s.kr_id AS krId,
+    s.reference,s.impact,s.share,s.basis,s.end_day AS endDay,s.rationale,s.version
+    FROM funded_impact_share s WHERE s.version=(SELECT MAX(t.version) FROM funded_impact_share t
+      WHERE t.case_id=s.case_id AND t.work_id=s.work_id) ORDER BY s.end_day DESC`).all() as Impact[];
   if(!impacts.length)return impacts;
   const visible=new Set(readState().cases.filter(record=>mayReadCase(user,record)).map(record=>record.id));
   return impacts.filter(item=>visible.has(item.caseId));
@@ -60,11 +66,23 @@ export function recordFundedImpact(user:AppUser,input:z.infer<typeof impactInput
     if(!d.prepare(`SELECT 1 FROM source_evidence WHERE case_id=? AND kind='measure'
       AND reference=? AND actual=?`).get(record.id,measure.source,measure.actual))
       throw new AccessError(422,"مرجع القياس المستقل غير مسجل للقضية.");
-    const result=d.prepare(`INSERT INTO funded_case_impact
-      (case_id,reference,work_id,kr_id,funding_id,impact,end_day,share,basis,rationale,actor,at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`).run(record.id,measure.source,workId,work.resultId,
-      fundingId,measurementValue(record,measure.actual),end,share,basis,rationale,user.id,new Date().toISOString());
-    if(!result.changes)throw new AccessError(409,"سبق إسناد هذه القضية أو دليلها إلى عمل ممول.");
+    const prior=d.prepare(`SELECT version FROM funded_impact_share WHERE case_id=? AND work_id=?
+      ORDER BY version DESC LIMIT 1`).get(record.id,workId) as {version:number}|undefined;
+    if(prior&&!input.correct)
+      throw new AccessError(409,"سبق إسناد هذه القضية لهذا العمل. صحّح الإسناد لإنشاء نسخة جديدة.");
+    // The ledger is versioned per (case, work): a correction appends a version and
+    // the earlier share stays readable. The total guard lives in a database
+    // trigger so two writers cannot together exceed 100%.
+    const used=d.prepare(`SELECT COALESCE(SUM(s.share),0) AS total FROM funded_impact_share s
+      WHERE s.case_id=? AND s.work_id<>? AND s.version=(SELECT MAX(t.version) FROM funded_impact_share t
+        WHERE t.case_id=s.case_id AND t.work_id=s.work_id)`).get(record.id,workId) as {total:number};
+    if(used.total+share>1.0000001)
+      throw new AccessError(422,"مجموع حصص أثر القضية يتجاوز 100٪. عدّل إسناد الأعمال الأخرى أولًا.");
+    d.prepare(`INSERT INTO funded_impact_share
+      (id,case_id,work_id,kr_id,funding_id,reference,impact,end_day,share,basis,rationale,actor,at,version)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(randomUUID(),record.id,workId,work.resultId,
+      fundingId,measure.source,measurementValue(record,measure.actual),end,share,basis,rationale,
+      user.id,new Date().toISOString(),Number(prior?.version??0)+1);
     d.exec("COMMIT");
   }finally{if(d.isTransaction)d.exec("ROLLBACK");}
 }

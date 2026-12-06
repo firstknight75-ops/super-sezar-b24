@@ -65,5 +65,18 @@ test("portfolio requires a measurable KR, preserves strategy permissions and opt
     assert.equal(constrained.base.items.length,1);
     assert.equal(constrained.reduced.items.length,0);
     await post(finance,{action:"allocate",resultId:kpi.id,secondaryId:null,budget:80,hours:8,cut:0},422);
+    // A portfolio past the old 16-candidate ceiling is solved deterministically;
+    // with equal costs the best 18 of 20 known estimates must win.
+    const many=Array.from({length:20},(_,index)=>({...make("عمل موسّع "+(index+1)),budget:1,hours:1,estimate:100-index}));
+    await save(gm,{work:many,synergies:[]},200,3);
+    const scaled=await solve({secondaryId:null,budget:18,hours:20,cut:0});
+    assert.equal(scaled.method,"heuristic");
+    assert.equal(scaled.candidateLimit,100);
+    assert.equal(scaled.base.items.length,18);
+    assert.equal(scaled.base.budget,18);
+    assert.equal(scaled.base.impact,1647);
+    assert.deepEqual(scaled.base.items.map(item=>item.id).sort(),many.slice(0,18).map(item=>item.id).sort());
+    const replay=await solve({secondaryId:null,budget:18,hours:20,cut:0});
+    assert.deepEqual(replay.base.items.map(item=>item.id),scaled.base.items.map(item=>item.id));
   }finally{await app.close();await rm(dir,{recursive:true,force:true});}
 });
