@@ -136,15 +136,16 @@ with sync_playwright() as p:
     page.goto(ORIGIN+"/strategy")
     expect(page.get_by_role("heading",name="الأهداف والمؤشرات الاستراتيجية")).to_be_visible()
     page.get_by_role("button",name="تعديل الاستراتيجية").click()
-    page.get_by_label("الرؤية",exact=True).fill("توزيع موثوق")
-    page.get_by_label("الرسالة",exact=True).fill("خدمة الفروع في موعدها")
+    page.locator("label",has_text="الرؤية").locator("textarea").fill("توزيع موثوق")
+    page.locator("label",has_text="الرسالة").locator("textarea").fill("خدمة الفروع في موعدها")
     page.get_by_role("button",name="أضف هدفًا").click()
-    page.get_by_label("عنوان الهدف").fill("رفع جودة التوزيع")
-    page.get_by_label("المسؤول",exact=True).fill("إدارة العمليات")
-    page.get_by_label("بداية الفترة").fill("2025-01-01")
-    page.get_by_label("نهاية الفترة").fill("2025-01-31")
-    page.get_by_role("button",name="أضف نتيجة رئيسية").click()
-    metric=page.get_by_role("group",name="نتيجة رئيسية",exact=True)
+    # The saved objectives render the same fields; the new objective appends last.
+    page.get_by_label("عنوان الهدف").last.fill("رفع جودة التوزيع")
+    page.get_by_label("المسؤول",exact=True).last.fill("إدارة العمليات")
+    page.get_by_label("بداية الفترة").last.fill("2025-01-01")
+    page.get_by_label("نهاية الفترة").last.fill("2025-01-31")
+    page.get_by_role("button",name="أضف نتيجة رئيسية").last.click()
+    metric=page.get_by_role("group",name="نتيجة رئيسية",exact=True).last
     for label,value in {"الاسم":"دقة التسليم","خط الأساس":"60","المستهدف":"95","وحدة القياس":"٪",
                         "الفعلي":"95","تاريخ القراءة":"2025-01-25","مرجع القراءة":"تقرير-1"}.items():
         metric.get_by_label(label,exact=True).fill(value)
@@ -166,7 +167,7 @@ with sync_playwright() as p:
     page.get_by_role("button",name="احفظ محفظة الأعمال").click()
     expect(page.get_by_role("heading",name="تحسين مسارات البصرة")).to_be_visible()
     page.get_by_label("تجميع حسب").select_option("market")
-    expect(page.get_by_role("row").filter(has_text="البصرة")).to_contain_text("100 د.ع")
+    expect(page.get_by_role("row").filter(has_text="البصرة").filter(has_text="دقة التسليم")).to_contain_text("100 د.ع")
     page.get_by_label("نتيجة التحسين").select_option(label="رفع جودة التوزيع · دقة التسليم (60 ← 95 ٪)")
     page.get_by_label("سقف الميزانية",exact=False).fill("120")
     page.get_by_label("سقف ساعات العمل").fill("4")
