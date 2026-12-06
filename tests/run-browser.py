@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory() as directory:
     origin = f"http://127.0.0.1:{port}"
     env = {
         **os.environ,
-        "SEZAR_DEMO":"1", "HOSTNAME": "127.0.0.1", "PORT": str(port), "NEXT_TELEMETRY_DISABLED": "1",
+        "SEZAR_DEMO":"1", "SEZAR_BOOTSTRAP":"1", "HOSTNAME": "127.0.0.1", "PORT": str(port), "NEXT_TELEMETRY_DISABLED": "1",
         "SEZAR_ACCOUNTS_DB": str(folder / "accounts.sqlite"), "SEZAR_SECURE_COOKIES": "0",
         "SEZAR_CYCLE_DB": str(folder / "cycle.sqlite"), "SEZAR_TEST_ORIGIN": origin,
         "SEZAR_BROWSER_LOGINS": str(folder / "accounts.sqlite.initial-logins.json"),
