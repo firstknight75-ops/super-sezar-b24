@@ -36,6 +36,8 @@ const stages: Record<string, Entry> = {
   impact: { tone: "warn", label: "قياس الأثر", Icon: Clock3 },
   closed: { tone: "ok", label: "مغلقة", Icon: CheckCircle2 },
   rejected: { tone: "danger", label: "مرفوضة", Icon: XCircle },
+  sales: { tone: "info", label: "المبيعات", Icon: Sparkles }, stock: { tone: "warn", label: "المخزون", Icon: AlertTriangle },
+  coverage: { tone: "neutral", label: "التغطية", Icon: CircleDashed }, cash: { tone: "teal", label: "التحصيل", Icon: Info }, offer: { tone: "ok", label: "العروض", Icon: Clock3 },
 }
 
 const tasks: Record<string, Entry> = {
@@ -61,16 +63,19 @@ function StatusBadge({
   kind,
   value,
   detail,
+  label,
   className,
   ...props
 }: Omit<React.ComponentProps<"span">, "children"> & {
   kind: StatusBadgeKind
   value: string
   detail?: string
+  label?: string
 }) {
   const entry = tables[kind][value]
   if (!entry) return null
-  const { tone, label, Icon } = entry
+  const { tone, label: entryLabel, Icon } = entry
+  const text = label ?? entryLabel
 
   return (
     <span
@@ -78,7 +83,7 @@ function StatusBadge({
       data-tone={tone}
       // الرفض الحرج يُعلَن فورًا؛ المراحل مجرد حالة تُقرأ عند المرور
       role={kind === "rejection" && tone === "danger" ? "alert" : "status"}
-      aria-label={detail ? `${label} — ${detail}` : undefined}
+      aria-label={detail ? `${text} — ${detail}` : undefined}
       className={cn(
         "inline-flex w-fit max-w-full items-center gap-1.5 rounded-sezar-full border px-2.5 py-0.5 text-caption font-semibold",
         tones[tone],
@@ -87,8 +92,8 @@ function StatusBadge({
       {...props}
     >
       <Icon aria-hidden="true" className="size-[var(--icon-sm)] shrink-0" />
-      <span className="truncate">{label}</span>
-    </span>
+            <span className="truncate">{text}</span>
+</span>
   )
 }
 
