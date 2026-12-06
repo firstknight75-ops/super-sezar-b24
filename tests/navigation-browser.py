@@ -20,7 +20,7 @@ with sync_playwright() as pw:
     page.evaluate("window.loginShown = false")
     page.locator(".sezar-nav a[href='/command-room']").click()
     expect(page.get_by_role("heading", name="غرفة القيادة", exact=True).first).to_be_visible()
-    expect(page.locator(".cc-case-row").first).to_be_visible()
+    expect(page.locator(".desk-row").first).to_be_visible()
     assert not page.evaluate("window.loginShown"), "Login form flashed during authenticated navigation"
     assert page.evaluate("window.documentMarker") == marker, "Navigation reloaded the page"
     page.locator("a[href='/me']").first.click()
