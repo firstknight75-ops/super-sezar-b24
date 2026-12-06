@@ -36,6 +36,12 @@ export function mayReadCase(user: AppUser, record: Case) {
 export function canManage(actor: AppUser, target: AppUser) {
   return allowed(actor, "users_admin") && target.role !== "gm" && target.role !== "admin";
 }
+// Permissions (and the city scope that narrows them) are the app manager's to
+// set for every account, the owner's included. Their own account is the one
+// exception: widening it must never be a single account's own decision.
+export function canGrantPermissions(actor: AppUser, target: AppUser) {
+  return allowed(actor, "users_admin") && actor.id !== target.id;
+}
 
 // Strategy is company-wide. City-scoped users keep access to their regional KPI view.
 export const mayReadStrategy=(user:AppUser)=>!user.cities?.length&&(allowed(user,"pulse")||allowed(user,"dashboard"));

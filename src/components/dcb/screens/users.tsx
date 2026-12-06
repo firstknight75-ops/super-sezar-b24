@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Check, ChevronDown, KeyRound, Search, ShieldCheck, UserPlus, UsersRound } from "lucide-react";
 import { accessRequest } from "@/components/dcb/account-session";
-import { allowed, canManage, isGrantable } from "@/lib/access/policy";
+import { allowed, canGrantPermissions, canManage, isGrantable } from "@/lib/access/policy";
 import { permissionLabels, roleLabels } from "@/lib/dcb/data";
 import { useDcb } from "@/lib/dcb/store";
 import type { AppUser, PermissionKey } from "@/lib/dcb/types";
@@ -105,6 +105,7 @@ export function UsersScreen() {
       {shown.map(user => {
         const open = expanded === user.id;
         const editable = canManage(actor, user);
+        const grants = canGrantPermissions(actor, user);
         return <article className="erp-user" key={user.id}>
           <button type="button" className="erp-user-head" aria-expanded={open}
             onClick={() => { setExpanded(open ? null : user.id); setEditor(null); }}>
@@ -116,18 +117,18 @@ export function UsersScreen() {
             <ChevronDown size={16}/>
           </button>
           {open && <div className="erp-user-body">
-            <div className="erp-user-meta"><span>آخر دخول {shownAt(user.lastLogin)}</span>{!editable && <span>حساب محمي</span>}</div>
+            <div className="erp-user-meta"><span>آخر دخول {shownAt(user.lastLogin)}</span>{actor.id === user.id ? <span>لا يمكنك تعديل صلاحياتك</span> : !grants && <span>حساب محمي</span>}</div>
             <h4>الشاشات والخدمات</h4>
             <div className="erp-permission-grid">{all.filter(key => isGrantable(user.role, key)).map(key => {
               const granted = user.permissions.includes(key);
               return <label key={key}>
-                <input type="checkbox" checked={granted} disabled={!editable || busy}
+                <input type="checkbox" checked={granted} disabled={!grants || busy}
                   onChange={e => void save({ action: "permission", id: user.id, key, granted: e.target.checked },
                     (e.target.checked ? "مُنحت صلاحية " : "سُحبت صلاحية ") + permissionLabels[key])}/>
                 <span>{permissionLabels[key]}</span>
               </label>;
             })}</div>
-            {editable && <form key={user.cities?.join("،")} className="erp-row-actions" onSubmit={e=>{
+            {grants && <form key={user.cities?.join("،")} className="erp-row-actions" onSubmit={e=>{
               e.preventDefault();const cities=String(new FormData(e.currentTarget).get("cities")||"").split(/[,،]/).map(s=>s.trim()).filter(Boolean);
               void save({action:"cities",id:user.id,cities},"حُفظ نطاق المدن.");
             }}><label>المدن المسموحة (افصل بفاصلة؛ الفراغ يعني كل المدن)<input name="cities" defaultValue={user.cities?.join("، ")||""}/></label>

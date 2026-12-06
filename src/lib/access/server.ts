@@ -7,7 +7,7 @@ import { permissionLabels, permissionPresets, seedUsers } from "@/lib/access/see
 import { CycleError } from "@/lib/cycle/actions";
 import { TransitionRejection } from "@/lib/cycle/transitions";
 import type { AppUser, PermissionKey, Role } from "@/lib/dcb/types";
-import { allowed, canManage, isGrantable } from "./policy";
+import { allowed, canGrantPermissions, canManage, isGrantable } from "./policy";
 
 export class AccessError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -361,7 +361,9 @@ export function updateAccounts(actor: AppUser, input: Record<string, unknown>) {
       const row = db.prepare("SELECT * FROM accounts WHERE id=?").get(input.id);
       if (!row) throw new AccessError(404, "الحساب غير موجود.");
       target = parse(row);
-      if (!canManage(actor, target)) throw new AccessError(403, "هذا الحساب محمي من التعديل الإداري.");
+      const scoped = action === "permission" || action === "cities";
+      if (scoped ? !canGrantPermissions(actor, target) : !canManage(actor, target))
+        throw new AccessError(403, scoped ? "لا يمكنك تعديل صلاحيات هذا الحساب." : "هذا الحساب محمي من التعديل الإداري.");
       if (action === "permission") {
         const key = input.key as PermissionKey;
         if (typeof key !== "string" || !Object.hasOwn(permissionLabels, key) || !isGrantable(target.role, key) || typeof input.granted !== "boolean")

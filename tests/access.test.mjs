@@ -24,6 +24,19 @@ test("account changes persist, isolate each identity and restrict active session
     assert.equal((await request("cycle",admin)).status,403);
     assert.equal((await request("access/users",admin,{action:"active",id:"U-001",active:false})).status,403);
     assert.equal((await request("access/users",admin,{action:"permission",id:"U-002",key:"users_admin",granted:true})).status,422);
+    // The app manager sets permissions and the city scope for every account,
+    // the owner's included, but never their own.
+    const owner = await login(server, "ceasar");
+    assert.equal((await request("access/users",admin,{action:"permission",id:"U-001",key:"group",granted:false})).status,200);
+    assert.ok(!(await (await request("access/session",owner)).json()).user.permissions.includes("group"));
+    assert.equal((await request("access/users",admin,{action:"permission",id:"U-001",key:"group",granted:true})).status,200);
+    assert.ok((await (await request("access/session",owner)).json()).user.permissions.includes("group"));
+    assert.equal((await request("access/users",admin,{action:"cities",id:"U-001",cities:["البصرة"]})).status,200);
+    assert.deepEqual((await (await request("access/session",owner)).json()).user.cities,["البصرة"]);
+    assert.equal((await request("access/users",admin,{action:"cities",id:"U-001",cities:[]})).status,200);
+    const self = (await (await request("access/users",admin)).json()).users.find(user => user.username === "marwa.admin");
+    assert.equal((await request("access/users",admin,{action:"permission",id:self.id,key:"reliability",granted:false})).status,403);
+    assert.equal((await request("access/users",admin,{action:"cities",id:self.id,cities:["بغداد"]})).status,403);
 
     const create = {action:"create",role:"commercial",name:"حساب التحقق",username:"audit.sales",password};
     const added = await request("access/users",admin,create);
