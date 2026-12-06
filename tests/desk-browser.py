@@ -139,12 +139,13 @@ with sync_playwright() as p:
     page.locator("label",has_text="الرؤية").locator("textarea").fill("توزيع موثوق")
     page.locator("label",has_text="الرسالة").locator("textarea").fill("خدمة الفروع في موعدها")
     page.get_by_role("button",name="أضف هدفًا").click()
-    page.get_by_label("عنوان الهدف").fill("رفع جودة التوزيع")
-    page.get_by_label("المسؤول",exact=True).fill("إدارة العمليات")
-    page.get_by_label("بداية الفترة").fill("2025-01-01")
-    page.get_by_label("نهاية الفترة").fill("2025-01-31")
-    page.get_by_role("button",name="أضف نتيجة رئيسية").click()
-    metric=page.get_by_role("group",name="نتيجة رئيسية",exact=True)
+    # The saved objectives render the same fields; the new objective appends last.
+    page.get_by_label("عنوان الهدف").last.fill("رفع جودة التوزيع")
+    page.get_by_label("المسؤول",exact=True).last.fill("إدارة العمليات")
+    page.get_by_label("بداية الفترة").last.fill("2025-01-01")
+    page.get_by_label("نهاية الفترة").last.fill("2025-01-31")
+    page.get_by_role("button",name="أضف نتيجة رئيسية").last.click()
+    metric=page.get_by_role("group",name="نتيجة رئيسية",exact=True).last
     for label,value in {"الاسم":"دقة التسليم","خط الأساس":"60","المستهدف":"95","وحدة القياس":"٪",
                         "الفعلي":"95","تاريخ القراءة":"2025-01-25","مرجع القراءة":"تقرير-1"}.items():
         metric.get_by_label(label,exact=True).fill(value)
