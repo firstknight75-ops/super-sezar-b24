@@ -1,0 +1,43 @@
+import os
+from playwright.sync_api import sync_playwright, expect
+from browser_session import ORIGIN, sign_in
+
+PERMISSION = "العميل الموحد — الأقسام"
+
+
+def owner_row(page):
+    return page.locator("article.erp-user").filter(has_text="ceasar")
+
+
+with sync_playwright() as pw:
+    page = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH", "/usr/bin/chromium"), args=["--no-sandbox"]).new_page()
+    page.goto(ORIGIN)
+    sign_in(page, "marwa.admin")
+    page.goto(ORIGIN + "/settings")
+    # The shell title and the screen header both read إدارة الحسابات.
+    expect(page.get_by_role("heading", name="إدارة الحسابات", exact=True).first).to_be_visible()
+
+    owner_row(page).locator(".erp-user-head").click()
+    expect(owner_row(page).get_by_text("حساب محمي")).to_have_count(0)
+    expect(owner_row(page).get_by_text("المدن المسموحة", exact=False).first).to_be_visible()
+    box = owner_row(page).get_by_label(PERMISSION, exact=True)
+    expect(box).to_be_checked()
+    assert box.is_enabled(), "the owner's permission toggle is still disabled"
+
+    box.uncheck()
+    expect(page.get_by_role("status")).to_contain_text("سُحبت صلاحية " + PERMISSION)
+    expect(box).not_to_be_checked()
+
+    page.reload()
+    owner_row(page).locator(".erp-user-head").click()
+    expect(owner_row(page).get_by_label(PERMISSION, exact=True)).not_to_be_checked()
+    owner_row(page).get_by_label(PERMISSION, exact=True).check()
+    expect(page.get_by_role("status")).to_contain_text("مُنحت صلاحية " + PERMISSION)
+    expect(owner_row(page).get_by_label(PERMISSION, exact=True)).to_be_checked()
+    expect(page.locator(".erp-audit")).to_contain_text("منح " + PERMISSION)
+
+    me = page.locator("article.erp-user").filter(has_text="marwa.admin")
+    me.locator(".erp-user-head").click()
+    expect(me.get_by_text("لا يمكنك تعديل صلاحياتك")).to_be_visible()
+    assert me.get_by_label("موثوقية البيانات", exact=True).is_disabled(), "the app manager can edit their own permissions"
+    print("PASS accounts screen grants and revokes the owner's permissions and keeps self-editing locked")
