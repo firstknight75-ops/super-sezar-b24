@@ -1,5 +1,6 @@
 import { cities, daysFrom, karradaCaseId, roles, type Case, type Role, type State } from "./domain";
 
+// dcb-isolation-allowed: legacy seed data (C8.5 item 18)
 import { approvals, deviations, tasks as legacyTasks } from "../dcb/data";
 
 const taskActions:Record<Exclude<Role,"finance">,string>={

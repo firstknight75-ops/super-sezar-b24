@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { permissionLabels, permissionPresets, seedUsers } from "@/lib/dcb/data";
+import { permissionLabels, permissionPresets, seedUsers } from "@/lib/access/seed";
 import type { AppUser, PermissionKey, Role } from "@/lib/dcb/types";
 import { allowed, canManage, isGrantable } from "./policy";
 
@@ -59,7 +59,7 @@ function database() {
         for(const row of db.prepare("SELECT data,hash FROM former_accounts").all())upsert(db,JSON.parse(String(row.data)),String(row.hash));
         db.exec("INSERT INTO sessions SELECT * FROM former_sessions; DROP TABLE former_sessions; DROP TABLE former_accounts;");
       }
-      if (!db.prepare("SELECT 1 FROM accounts LIMIT 1").get()) {
+      if (!db.prepare("SELECT 1 FROM accounts LIMIT 1").get() && process.env.SEZAR_BOOTSTRAP === "1") {
         const welcome = seedUsers.filter(user => user.active).map(user => ({
           username: user.username, role: user.role, password: randomBytes(18).toString("base64url"),
         }));

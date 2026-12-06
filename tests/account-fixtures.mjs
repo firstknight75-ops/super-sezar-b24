@@ -16,7 +16,7 @@ export async function startTestServer(dir, cycle = join(dir, "history.sqlite"), 
   const db = join(dir, "accounts.sqlite");
   const child = spawn(process.execPath, [".next/standalone/server.js"], { env: {
     ...process.env, NEXT_TELEMETRY_DISABLED:"1", HOSTNAME:"127.0.0.1", PORT:String(port),
-    SEZAR_DEMO:demo ? "1" : "0", SEZAR_CYCLE_DB:cycle, SEZAR_ACCOUNTS_DB:db, SEZAR_SECURE_COOKIES:"0", ...settings,
+    SEZAR_DEMO:demo ? "1" : "0", SEZAR_BOOTSTRAP:"1", SEZAR_CYCLE_DB:cycle, SEZAR_ACCOUNTS_DB:db, SEZAR_SECURE_COOKIES:"0", ...settings,
   }});
   let logs = "";
   for (const stream of [child.stdout,child.stderr]) stream.on("data", data => { logs += data; });
