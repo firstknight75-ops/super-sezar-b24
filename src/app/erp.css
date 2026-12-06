@@ -66,9 +66,9 @@
 }
 .erp-login-brand,.erp-login-form { display:flex; flex-direction:column; justify-content:center; padding:clamp(26px,6vw,96px); }
 .erp-login-brand { position:relative; background:var(--night); color:#fff; border-block-start:4px solid var(--role); }
-.erp-login-brand > div:first-child { display:flex; align-items:center; gap:13px; color:#fff; font-size:15px; font-weight:700; letter-spacing:.06em; }
+.erp-login-brand > div:first-child { display:flex; align-items:center; gap:13px; color:#fff; font-size:15px; font-weight:700;  }
 .erp-login-brand > div:first-child svg { color:#d4a53a; }
-.erp-login-brand h1 { margin-block:26px 12px; font-size:clamp(34px,4.6vw,56px); font-weight:700; line-height:1.25; max-width:13ch; letter-spacing:-.015em; }
+.erp-login-brand h1 { margin-block:26px 12px; font-size:clamp(34px,4.6vw,56px); font-weight:700; line-height:1.25; max-width:13ch; }
 .erp-login-brand p { color:var(--night-ink); font-size:clamp(14px,1.7vw,18px); line-height:1.85; max-width:44ch; }
 .erp-login-domains { display:flex; flex-wrap:wrap; gap:8px; margin-block-start:26px; }
 .erp-login-domains span { border:1px solid var(--night-3); background:var(--night-2); color:var(--night-ink); border-radius:999px; padding:3px 13px; font-size:13px; }

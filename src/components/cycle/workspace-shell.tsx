@@ -6,7 +6,7 @@ import {Activity, BellRing, ChartNoAxesCombined, ClipboardCheck, CreditCard, Dat
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {useEffect,useState} from "react";
 import {PasswordButton,endSession} from "../dcb/account-session";
-import {roleLabels} from "@/lib/dcb/data";
+import {roleLabels} from "@/lib/access/seed";
 import type {AppUser,PermissionKey} from "@/lib/dcb/types";
 
 const groups=[

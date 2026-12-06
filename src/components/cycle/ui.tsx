@@ -6,6 +6,9 @@ import { DataBars,ImpactTrend } from "@/components/dcb/analytics";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ArrowUpLeft, ChevronLeft, Clock3, ScrollText, Check } from "lucide-react";
 import {caseLabForecast,schedule,finalWindow, age, compareCases, daysFrom, displayOutcome, loss, measurementValue, netLoss, roles, stages, topics, urgent, type Case, type Role } from "@/lib/cycle/domain";
+import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
+import { Alert } from "@/components/ui/alert";
+import { StatusBadge } from "@/components/ui/status-badge";
 
 export const arabic=new Intl.NumberFormat("ar-IQ-u-nu-latn",{maximumFractionDigits:1});
 export const n=(value:number)=>arabic.format(value);
@@ -24,6 +27,15 @@ export function Header({title,summary,children}:{title:string;summary:string;chi
 }
 export function Panel({title,children,tail}:{title?:string;children:ReactNode;tail?:ReactNode}) {
   return <section className="cc-panel cc-panel-card">{title&&<header className="cc-panel-head"><h2>{title}</h2>{tail}</header>}<div className="cc-panel-body">{children}</div></section>;
+}
+// نسخة شاشة القضية من Panel على مكوّن Card. Panel الأصلي يبقى لبقية الشاشات.
+// لا tail: المواضع الأربعة لا تستخدمه، وإسقاطه يُزيل فرعًا وشرطًا. الحشوات وحدّ الفصل
+// تعيد مقاييس cc-panel-card حرفيًا (رأس 13/18، جسم 14/18/16) فيبقى الاستبدال بلا أثر بصري.
+function CasePanel({title,children}:{title:string;children:ReactNode}) {
+  return <Card variant="default" className="gap-0 py-0">
+    <CardHeader className="border-b-[1px] border-[var(--line-2)] px-[18px] py-[13px]"><CardTitle>{title}</CardTitle></CardHeader>
+    <CardBody className="px-[18px] pt-[14px] pb-4">{children}</CardBody>
+  </Card>;
 }
 export function Kpi({label,value,note,tone="neutral",icon}:{label:string;value:ReactNode;note?:string;tone?:"neutral"|"danger"|"warn"|"ok"|"role";icon?:ReactNode}) {
   return <div className={"cc-kpi tone-"+tone}><span>{icon}{label}</span><strong>{value}</strong>{note&&<small>{note}</small>}</div>;
@@ -102,7 +114,7 @@ function LabImpact({c}:{c:Case}){
   const final=c.measures.find(row=>row.offset===frozen.days);
   const interim=!final&&c.measures.at(-1);
   const bridge=c.approval?.result?.contributionBridge;
-  return <Panel title="التوقع والهدف المعتمد والأثر المقاس">
+  return <CasePanel title="التوقع والهدف المعتمد والأثر المقاس">
     <p>{frozen.name} · نافذة {n(frozen.days)} أيام من اكتمال التنفيذ</p>
     <dl className="cc-grid2">
       <div><dt>التوقع وقت الاعتماد</dt><dd>{money(frozen.impact)} · {frozen.reference}</dd></div>
@@ -117,7 +129,7 @@ function LabImpact({c}:{c:Case}){
     {final&&<p>مرجع القياس {final.source}{final.evidencePeriod?.status==="documented"?
       " · "+final.evidencePeriod.start+" / "+final.evidencePeriod.end:" · الفترة غير موثقة"}. الفرق عن الهدف {money(measurementValue(c,final.actual)-(c.approval?.expected??c.expected))}.</p>}
     {bridge&&<ContributionWaterfall bridge={bridge}/>}
-  </Panel>;
+  </CasePanel>;
 }
 
 export function CaseView({c,role,today,send,busy,openModel,permissions,toolbar,forms,demoExempt}:{c:Case;role:Role|"observer";today:string;send:Send;busy:boolean;openModel?:()=>void;permissions:CasePermissions;toolbar?:ReactNode;forms?:ReactNode;demoExempt?:boolean}) {
@@ -125,27 +137,27 @@ export function CaseView({c,role,today,send,busy,openModel,permissions,toolbar,f
  const last=displayOutcome(c);
  const sorted=[...c.proofs].sort((a,b)=>b.effect-a.effect);
  return <>
-   <Header title={c.title} summary={c.city+" · "+c.zone+" · "+c.product}><div className="cc-case-meta"><Badge tone="role">{topics[c.topic]}</Badge><Badge tone={c.severity==="red"?"red":c.severity==="amber"?"amber":"green"}>{c.severity==="red"?"خطر":c.severity==="amber"?"متابعة":"مستقر"}</Badge><Badge tone={urgent(c,today)?"red":c.stage==="closed"?"green":"neutral"}>{stages[c.stage]}</Badge></div></Header>
+   <Header title={c.title} summary={c.city+" · "+c.zone+" · "+c.product}><div className="cc-case-meta"><StatusBadge kind="stage" value={c.topic}/><Badge tone={c.severity==="red"?"red":c.severity==="amber"?"amber":"green"}>{c.severity==="red"?"خطر":c.severity==="amber"?"متابعة":"مستقر"}</Badge><StatusBadge kind="stage" value={c.stage} label={stages[c.stage]} className={urgent(c,today)?"border-[var(--danger-border)]! bg-[var(--danger-bg)]! text-[var(--danger)]!":undefined}/></div></Header>
    {toolbar}
    <section className="cc-hero cc-case-hero">
      <div className="cc-hero-copy"><span className="cc-hero-line">{c.id} · {dateText(c.opened)} · {topics[c.topic]}</span>
        <h2>{c.topic==="offer"?money(c.expected)+" مساهمة متوقعة":money(loss(c))+" فجوة الفترة"}</h2>
        <p>{c.topic==="offer"?"الأثر المتوقع بعد كلفة العرض.":c.legacy?`الكلفة التراكمية في سجل العرض ${money(c.legacy.reportedCost)}. الخطر وفق سجل العرض خلال أسبوع ${money(c.legacy.reportedWeekCost)}. أساس المبيعات اليومية ${money(c.baseline)}، والهدف ${money(c.expected)}.`:c.topic==="sales"?`فجوة المساهمة ${money(delta)}. ${c.periodDays?`فترة الرصد ${c.periodDays} أيام.`:"فترة الرصد غير محددة."}`:"قيمة الفجوة مقارنة بمرجع المجال. التفاصيل ودليلها أدناه."}</p>
      </div>
-     <div className="cc-hero-decision"><h3>القرار التالي</h3><p>{c.plan}</p>{demoExempt&&<div className="cc-feedback" role="status">وضع العرض: فصل الإثبات معطّل بواسطة إعداد <code>demo.exemptProofSeparation</code>. لن تُقبل هذه البيئة للإنتاج.</div>}<ActionForm c={c} role={role} today={today} send={send} busy={busy} permissions={permissions}/></div>
+     <div className="cc-hero-decision"><h3>القرار التالي</h3><p>{c.plan}</p>{demoExempt&&<Alert tone="demo" title="وضع العرض">فصل الإثبات معطّل بواسطة إعداد <code>demo.exemptProofSeparation</code>. لن تُقبل هذه البيئة للإنتاج.</Alert>}<ActionForm c={c} role={role} today={today} send={send} busy={busy} permissions={permissions}/></div>
    </section>
    {forms}
    <ol className="cc-steps">{phaseNames.map((phase,i)=><li key={phase} className={i===stageIndex[c.stage]?"active":i<stageIndex[c.stage]?"done":""}>
      <span>{i<stageIndex[c.stage]?<Check size={13}/>:n(i+1)}</span>{phase}</li>)}</ol>
    <div className="cc-grid2">
-     <Panel title="أين وقع الأثر؟"><ol className="cc-proofs">{sorted.slice(0,3).map(p=><li key={p.source}><div><b>{p.label}</b><p>{p.metric} · {p.source}</p></div>
+     <CasePanel title="أين وقع الأثر؟"><ol className="cc-proofs">{sorted.slice(0,3).map(p=><li key={p.source}><div><b>{p.label}</b><p>{p.metric} · {p.source}</p></div>
        <span>{p.effect?money(p.effect):"أثر غير مقدّر"}<small>{p.basis==="indicator"?"أثر محتمل":"سجل مرجعي"}</small></span></li>)}</ol>
        {c.id==="D-BAS-01"&&<p className="cc-muted cc-pad">بقي {money(loss(c)-sorted.reduce((a,b)=>a+b.effect,0))} من الفجوة بلا تفسير في هذا السيناريو.</p>}
-     </Panel>
-     <Panel title={"المتابعة بعد "+schedule(c).join(" / ")+" أيام"}><ul className="cc-proofs">{schedule(c).map(w=>{
+     </CasePanel>
+     <CasePanel title={"المتابعة بعد "+schedule(c).join(" / ")+" أيام"}><ul className="cc-proofs">{schedule(c).map(w=>{
        const row=c.measures.find(m=>m.offset===w);
        return <li key={w}><span>اليوم {n(w)}</span><span>{row?money(measurementValue(c,row.actual)):c.measurementStart?dateText(daysFrom(c.measurementStart,w)):"بعد التنفيذ"}<small>{row?.source||(c.measureKind==="daily-sales"?"المبيعات اليومية":"الأثر الصافي")}{row?.evidencePeriod?.status==="documented" ? " · "+row.evidencePeriod.start+" / "+row.evidencePeriod.end : row ? " · الفترة غير موثقة" : ""}</small></span></li>;
-     })}</ul><p className="cc-muted cc-pad">{last===undefined?"يبقى الملف مفتوحاً بعد تسجيل الإجراء.":`آخر قياس ${money(last)} · المستهدف ${money(c.expected)}`}</p></Panel>
+     })}</ul><p className="cc-muted cc-pad">{last===undefined?"يبقى الملف مفتوحاً بعد تسجيل الإجراء.":`آخر قياس ${money(last)} · المستهدف ${money(c.expected)}`}</p></CasePanel>
    </div>
    {c.metrics?.length?<DataBars title="مسار الرصد الفعلي" unit={c.topic==="sales"?"وحدة":c.topic==="cash"||c.topic==="offer"?"د.ع":"يوم"} source="السلسلة المؤرخة من بيانات المصدر" rows={c.metrics.slice(-14).map(row=>({id:row.date,label:row.date+" · "+row.source,value:row.value}))}/>:null}
    <LabImpact c={c}/>
@@ -154,10 +166,10 @@ export function CaseView({c,role,today,send,busy,openModel,permissions,toolbar,f
        const row=c.measures.find(item=>item.offset===window);
        return {window,actual:row?measurementValue(c,row.actual):null};
      })}/>
-   <Panel title="فريق تنفيذ القضية"><div className="cc-layers">{c.tasks.map(t=><article className={role===t.role?"selected":""} key={t.role}>
+   <CasePanel title="فريق تنفيذ القضية"><div className="cc-layers">{c.tasks.map(t=><article className={role===t.role?"selected":""} key={t.role}>
      <Badge tone={t.proof?"green":"neutral"}>{roles[t.role].label}{role===t.role?" · منظورك":""}</Badge><h3>{t.owner}</h3><p>{t.action}</p>
      <small><Clock3 size={13}/>{dateText(t.due)}{t.proof?" · "+t.proof:""}</small>
-   </article>)}</div></Panel>
+   </article>)}</div></CasePanel>
    <details className="cc-details"><summary><ScrollText size={16}/> خط الأساس والبديل وسجل القرار</summary><p>الأساس {money(c.baseline)} · الفعلي {money(c.actual)} · فجوة الإيراد {n(c.baseline?(c.baseline-c.actual)*100/c.baseline:0)}٪</p>
      <p>الكلفة {money(c.budget)} · {c.measureKind==="daily-sales"?"المبيعات اليومية المستهدفة":"الأثر الصافي المستهدف"} {money(c.expected)} · {n(c.duration)} أيام</p><p>{c.alternative}</p>
      {c.approval&&<details><summary>لقطة القرار المعتمد</summary><p>{c.approval.operation} · {c.approval.reference} · {c.approval.runId}</p>

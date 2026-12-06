@@ -24,8 +24,8 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 
-import { axisProps, gridProps, palette } from "@/lib/dcb/chart-theme";
-export { palette } from "@/lib/dcb/chart-theme";
+import { axisProps, gridProps, palette } from "@/lib/chart-theme";
+export { palette } from "@/lib/chart-theme";
 
 const axisNumber = new Intl.NumberFormat("ar-IQ-u-nu-latn", { maximumFractionDigits: 2 });
 

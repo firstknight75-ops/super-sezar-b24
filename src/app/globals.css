@@ -114,9 +114,24 @@
 :root {
   --role: #2e3340; --role-soft: #e9e7df; --role-deep: #20242e; --role-line: #bdbbb2;
   --ink: #17202a; --ink-2: #455060; --ink-3: #6f7a89;
-  --line: #e0dbce; --line-2: #ece8dd; --surface-2: #faf8f3;
-  --ok: #2b7a50; --ok-bg: #e2f0e7; --warn: #9a6a08; --warn-bg: #f7ecd0; --danger: #b0213a; --danger-bg: #f8e0e5;
-  --info: #44597a; --info-bg: #e5eaf2;
+  /* ink-3-accessible: للنص الثانوي في المكونات الجديدة (4.5:1). ink-3 يبقى للشاشات القائمة */
+  --ink-3-accessible: #566171;
+  --line: #e0dbce; --line-2: #ece8dd; --line-strong: #cdc7b8;
+  --surface: #ffffff; --surface-2: #faf8f3;
+  /* حالات: نص / خلفية / حد. قيم النص مُتحقَّقة ≥4.5:1 على خلفيتها */
+  --ok: #1f6340; --ok-bg: #e2f0e7; --ok-border: #b9dcc7;
+  --warn: #805706; --warn-bg: #f7ecd0; --warn-border: #e2c987;
+  --danger: #b0213a; --danger-bg: #f8e0e5; --danger-border: #e6b7c0;
+  --info: #44597a; --info-bg: #e5eaf2; --info-border: #bcc8dc;
+  --neutral: #455060; --neutral-bg: #eceae3; --neutral-border: #cdc7b8;
+  /* سلّم المقدار (choropleth) — أربع درجات من عائلة teal. يُقرأ كمقدار لا كهوية.
+     لا seq-1: الدرجة الفاتحة كانت 1.06:1 على الأبيض، أي تُخفي أدنى فئة وهي الأهم في القرار */
+  --seq-2: #cfdfe8; --seq-3: #a5c1d3; --seq-4: #6f95ad; --seq-5: #33607f;
+  /* أحجام الأيقونات — تُستهلك بـvar() داخل المكوّنات، لا كأصناف Tailwind */
+  --icon-sm: 16px; --icon-md: 20px; --icon-lg: 24px;
+  /* الحركة — تُستهلك بـvar() */
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --duration-fast: 150ms; --duration-base: 250ms; --duration-slow: 400ms;
   --commercial: #b8532a; --commercial-bg: #f8e8df; --finance: #1e5a7a; --finance-bg: #e0ecf3;
   --executive: #2e3340; --executive-bg: #e9e7df; --brass: #a8832a;
   --shadow: 0 1px 2px rgba(23,32,42,.05), 0 4px 14px rgba(23,32,42,.04);
@@ -159,6 +174,34 @@
 :root[data-role='commercial'], :root[data-role='sales'] { --role: #b8532a; --role-soft: #f8e8df; --role-deep: #8f3f1e; --role-line: #e3b9a3; }
 :root[data-role='finance'] { --role: #1e5a7a; --role-soft: #e0ecf3; --role-deep: #174660; --role-line: #a9c6d8; }
 :root[data-role='admin'] { --role: #4b5766; --role-soft: #e8eaee; --role-deep: #343d49; --role-line: #b9c0ca; }
+
+/* ══ نظام التصميم (Phase A) ══
+   @theme يُولّد المتغيّر والصنف معًا، فلا تُكرَّر القيم في :root.
+   الأسماء لا تلمس --text-xs/sm/base ولا --radius-sm/md/lg الخاصة بـshadcn:
+   تغييرها يعيد تحجيم كل الشاشات الحالية بصمت. */
+@theme {
+  --text-caption: 11px;
+  --text-caption--line-height: 1.6;
+  --text-meta: 13px;
+  --text-meta--line-height: 1.65;
+  --text-body: 15px;
+  --text-body--line-height: 1.75;
+  --text-title: 17px;
+  --text-title--line-height: 1.55;
+  --text-heading: 20px;
+  --text-heading--line-height: 1.45;
+  --text-section: 24px;
+  --text-section--line-height: 1.4;
+
+  /* زوايا النظام — بادئة sezar لأن --radius-xs/sm/md/lg محجوزة أعلاه */
+  --radius-sezar-xs: 4px;
+  --radius-sezar-sm: 8px;
+  --radius-sezar-md: 12px;
+  --radius-sezar-lg: 16px;
+  --radius-sezar-full: 9999px;
+
+  --shadow-raised: 0 2px 4px rgba(23, 32, 42, .06), 0 10px 28px rgba(23, 32, 42, .08);
+}
 
 @layer base {
   * { @apply border-border outline-ring/50; }

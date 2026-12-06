@@ -1,8 +1,11 @@
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { permissionLabels, permissionPresets, seedUsers } from "@/lib/dcb/data";
+import { permissionLabels, permissionPresets, seedUsers } from "@/lib/access/seed";
+import { CycleError } from "@/lib/cycle/actions";
+import { TransitionRejection } from "@/lib/cycle/transitions";
 import type { AppUser, PermissionKey, Role } from "@/lib/dcb/types";
 import { allowed, canManage, isGrantable } from "./policy";
 
@@ -14,6 +17,28 @@ const lifetime = 8 * 60 * 60;
 const dummyHash = "0".repeat(32) + ":" + "0".repeat(128);
 const usernamePattern = /^[a-z0-9][a-z0-9._-]{2,39}$/;
 let connection: DatabaseSync | undefined;
+
+// One structured line per response, emitted from respond(). The route and start
+// time are captured when a request first reaches the access helper, so the 503/
+// 500 paths from failed() are logged too, with the same requestId as the
+// X-Request-ID header. Never logs bodies or query strings.
+type RequestTrace = { requestId: string; route: string; startedAt: number };
+const traces = new AsyncLocalStorage<RequestTrace>();
+function beginRequest(request: Request) {
+  if (traces.getStore()) return;
+  traces.enterWith({ requestId: randomUUID(), route: new URL(request.url).pathname, startedAt: performance.now() });
+}
+function logRequest(status: number, requestId: string) {
+  const trace = traces.getStore();
+  if (!trace) return;
+  console.log(JSON.stringify({
+    requestId,
+    route: trace.route,
+    status,
+    statusClass: `${Math.floor(status / 100)}xx`,
+    latencyMs: Math.round(performance.now() - trace.startedAt),
+  }));
+}
 
 function hashPassword(password: string) {
   const salt = randomBytes(16).toString("hex");
@@ -59,7 +84,22 @@ function database() {
         for(const row of db.prepare("SELECT data,hash FROM former_accounts").all())upsert(db,JSON.parse(String(row.data)),String(row.hash));
         db.exec("INSERT INTO sessions SELECT * FROM former_sessions; DROP TABLE former_sessions; DROP TABLE former_accounts;");
       }
-      if (!db.prepare("SELECT 1 FROM accounts LIMIT 1").get()) {
+      // Guard A (C8 Phase 1): seeding requires explicit SEZAR_BOOTSTRAP=1.
+      // Option B (double guard with NODE_ENV !== "production") was considered but is
+      // infeasible here: Next.js standalone bakes NODE_ENV=production (server.js:5),
+      // which would also block seeding in the test harness (account-fixtures) and
+      // break every access test. Defense-in-depth is provided by (a) SEZAR_BOOTSTRAP
+      // not being set in the production deploy process, and (b) the console.warn below.
+      // Risk (documented): a single misconfigured production env var (SEZAR_BOOTSTRAP=1)
+      // would re-seed the 5 known bootstrap accounts. Mitigate operationally: never set
+      // SEZAR_BOOTSTRAP in production; rotate/remove after first login.
+      // Second guard (mode-aware: SEZAR_ALLOW_SEED_IN_LIVE=1 required only when the cycle
+      // store is in live mode) is DEFERRED to C8.5: accounts DB has no access to the cycle
+      // store's metadata.mode, and coupling them would be a larger change than the
+      // defense-in-depth value. Current single guard (SEZAR_BOOTSTRAP) + console.warn +
+      // operational discipline remains the protection. Revisit in C8.5.
+      if (!db.prepare("SELECT 1 FROM accounts LIMIT 1").get() && process.env.SEZAR_BOOTSTRAP === "1") {
+        console.warn("[sezar] Seeding bootstrap accounts (SEZAR_BOOTSTRAP=1). Disable SEZAR_BOOTSTRAP after first login; never set it in production.");
         const welcome = seedUsers.filter(user => user.active).map(user => ({
           username: user.username, role: user.role, password: randomBytes(18).toString("base64url"),
         }));
@@ -114,25 +154,91 @@ function throttle(user:AppUser,route:string){
     writeRates.set(key,{since:now,count:1});
   }else if(++previous.count>(route.includes("core")||route.includes("scenario")?30:240))throw new AccessError(429,"تجاوز الحساب حد الطلبات خلال دقيقة. انتظر قليلاً قبل المحاولة.");
 }
+// Mutations must come from this origin. Reject cross-site requests via
+// Sec-Fetch-Site when the browser sends it; otherwise a present Origin must
+// match Host. Caddy passes the original Host through to a plain-HTTP upstream,
+// so Host is the public host there. A request with neither header is allowed:
+// it cannot be a cross-site browser form or fetch.
+export function sameOrigin(request: Request) {
+  if (request.method === "GET" || request.method === "HEAD" || request.method === "OPTIONS") return;
+  const message = "افتح سيزار من نفس الموقع لإرسال الطلب.";
+  if (request.headers.get("sec-fetch-site") === "cross-site") throw new AccessError(403, message);
+  const origin = request.headers.get("origin");
+  if (!origin) return;
+  let originHost = "";
+  try { originHost = new URL(origin).host; } catch { /* "null" or malformed */ }
+  const host = request.headers.get("host") || new URL(request.url).host;
+  if (!originHost || originHost !== host) throw new AccessError(403, message);
+}
 export function requirePrincipal(request: Request, permission?: PermissionKey) {
+  beginRequest(request);
   const user = principal(request);
   if (!user) throw new AccessError(401, "سجّل الدخول بحساب فعّال.");
   if (permission && !allowed(user, permission)) throw new AccessError(403, "هذه الصلاحية غير متاحة لحسابك.");
-  if(request.method==="POST")throttle(user,new URL(request.url).pathname);
+  if(request.method==="POST"){sameOrigin(request);throttle(user,new URL(request.url).pathname);}
   return user;
 }
-export function respond(data: unknown, status = 200, headers: HeadersInit = {}) {
+function isRespondOptions(value: unknown): value is { requestId?: string; headers?: HeadersInit } {
+  if (!value || typeof value !== "object" || value instanceof Headers) return false;
+  const keys = Object.keys(value);
+  return keys.length > 0 && keys.every(key => key === "requestId" || key === "headers");
+}
+function requestIdFromHeaders(headers: HeadersInit): string | undefined {
+  if (headers instanceof Headers) return headers.get("X-Request-ID") ?? undefined;
+  if (Array.isArray(headers)) {
+    const found = headers.find(([key]) => String(key).toLowerCase() === "x-request-id");
+    return found ? String(found[1]) : undefined;
+  }
+  const record = headers as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (key.toLowerCase() === "x-request-id") return String(record[key]);
+  }
+  return undefined;
+}
+export function respond(data: unknown, status = 200, third?: HeadersInit | { requestId?: string; headers?: HeadersInit }, fourth?: { requestId?: string }) {
+  let headers: HeadersInit = {};
+  let requestId: string | undefined;
+  if (isRespondOptions(third)) {
+    requestId = third.requestId;
+    headers = third.headers ?? {};
+  } else if (third) {
+    headers = third as HeadersInit;
+    requestId = fourth?.requestId;
+  }
+  const resolvedId = requestId ?? requestIdFromHeaders(headers) ?? traces.getStore()?.requestId ?? randomUUID();
   const all = new Headers(headers);
   all.set("Cache-Control", "no-store");
+  all.set("X-Request-ID", resolvedId);
+  logRequest(status, resolvedId);
   return Response.json(data, { status, headers: all });
 }
+function isHttpError(error: unknown): error is AccessError | CycleError | TransitionRejection {
+  return error instanceof AccessError || error instanceof CycleError || error instanceof TransitionRejection;
+}
+function isSqliteBusy(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const extra = error as { errcode?: unknown; errstr?: unknown; message?: unknown };
+  const primary = typeof extra.errcode === "number" ? (extra.errcode & 0xff) : null;
+  if (primary === 5 || primary === 6) return true;
+  const text = `${extra.message ?? ""} ${extra.errstr ?? ""}`.toLowerCase();
+  return text.includes("busy") || text.includes("locked");
+}
 export function failed(error: unknown) {
-  if (error instanceof AccessError) return respond({ error: error.message }, error.status);
-  console.error("Account service unavailable");
-  return respond({ error: "تعذّر الوصول إلى خدمة الحسابات." }, 503);
+  const requestId = traces.getStore()?.requestId ?? randomUUID();
+  if (isHttpError(error)) {
+    console.error({ requestId, error: error.message, stack: error.stack });
+    return respond({ error: error.message }, error.status, { requestId });
+  }
+  if (isSqliteBusy(error)) {
+    console.error({ requestId, error: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined });
+    return respond({ error: "تعذّر الوصول إلى خدمة الحسابات.", retry: true }, 503, { "Retry-After": "1", "X-Request-ID": requestId }, { requestId });
+  }
+  console.error({ requestId, error: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined });
+  return respond({ error: "تعذر إكمال الطلب.", requestId }, 500, { requestId });
 }
 export async function bodyOf(request: Request, maxBytes=16384) {
-  if (request.headers.get("sec-fetch-site") === "cross-site") throw new AccessError(403, "افتح سيزار لإرسال الطلب.");
+  beginRequest(request);
+  sameOrigin(request);
   if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") throw new AccessError(415, "صيغة الطلب غير مدعومة.");
   const reader = request.body?.getReader();
   if (!reader) throw new AccessError(400, "الطلب فارغ.");

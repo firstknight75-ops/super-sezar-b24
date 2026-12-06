@@ -59,7 +59,8 @@ CREATE TABLE case_measures (
   "actual" REAL NOT NULL,
   "source" TEXT NOT NULL,
   "at" TEXT NOT NULL,
-  PRIMARY KEY(case_id, seq)
+  PRIMARY KEY(case_id, seq),
+  UNIQUE(case_id, "offset")
 );
 CREATE TABLE offers (
   case_id TEXT NOT NULL REFERENCES cases(id),

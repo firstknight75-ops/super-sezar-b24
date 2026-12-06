@@ -35,6 +35,15 @@ export function observe(r:Record<string,unknown>,actor:string,today:string,inTra
     const city=typeof r.city==="string" ? r.city.trim() : "";
     const zone=typeof r.zone==="string" ? r.zone.trim() : "";
     if(!city||!zone)throw new CycleError(422,"راجع المدينة والمنطقة.");
+    // Gate is commercial-mode only by design: in commercial mode, a subject code reused
+    // across different (city,zone) is rejected (409) to prevent cross-branch case merging.
+    // In demo/non-commercial mode the gate is skipped so that ambiguous source keys can be
+    // recorded and later surfaced by evaluate-decisions.mjs (ambiguousSourceKeys). This is a
+    // deliberate pair with the diagnostic; removing the gate (making the check mandatory
+    // everywhere, as originally proposed in C3) would prevent ambiguous keys from ever being
+    // recorded in demo mode and would kill the diagnostic + its test coverage.
+    // Example ambiguous key: subject "FORK" recorded first in البصرة/المركز then in
+    // بغداد/المركز -> rejected in commercial mode, allowed+flagged in demo mode.
     if(process.env.SEZAR_COMMERCIAL==="1"&&city&&zone&&d.prepare(`SELECT 1 FROM observation_location_seen
       WHERE topic=? AND subject=? AND (city<>? OR zone<>?) LIMIT 1`).get(topic,subject,city,zone))
       throw new CycleError(409,"رمز الموضوع مستخدم في نطاق آخر. خصص رمزًا ثابتًا لكل فرع أو منطقة.");

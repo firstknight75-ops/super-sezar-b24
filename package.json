@@ -7,7 +7,7 @@
     "build": "next build && node scripts/package-standalone.mjs",
     "start": "node scripts/start-local.mjs",
     "lint": "eslint .",
-    "test": "node --test --test-concurrency=2 tests/*.test.mjs",
+    "test": "node --test --test-concurrency=2 tests/*.test.mjs && tsx --test tests/error-classification.test.ts",
     "test:core": "node --test tests/decision-core.test.mjs",
     "test:cycle": "node --test tests/decision-cycle.test.mjs",
     "test:access": "node --test tests/access.test.mjs",
@@ -74,6 +74,7 @@
     "eslint": "^9",
     "eslint-config-next": "^16.1.1",
     "tailwindcss": "^4",
+    "tsx": "^4.23.15",
     "tw-animate-css": "^1.3.5",
     "typescript": "^5"
   }
