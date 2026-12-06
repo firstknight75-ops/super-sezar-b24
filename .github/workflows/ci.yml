@@ -133,7 +133,9 @@ jobs:
           python tests/run-browser.py >browser.log 2>&1 || status=$?
           cat browser.log
           if [ "$status" -ne 0 ]; then
-            echo "::error title=Browser checks failed::$(tail -n 60 browser.log | sed 's/^ *//' | tr '\n' '|')"
+            where=$(awk '/^  File ".*-browser\.py", line/{getline; print; exit}' browser.log || true)
+            detail=$(grep -E '^(AssertionError|[A-Za-z0-9_.]*Error):' browser.log | tail -n 2 | tr '\n' '|' || true)
+            echo "::error title=Browser checks failed::$where $detail"
           fi
           exit "$status"
         env:
