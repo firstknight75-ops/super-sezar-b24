@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -16,6 +17,28 @@ const lifetime = 8 * 60 * 60;
 const dummyHash = "0".repeat(32) + ":" + "0".repeat(128);
 const usernamePattern = /^[a-z0-9][a-z0-9._-]{2,39}$/;
 let connection: DatabaseSync | undefined;
+
+// One structured line per response, emitted from respond(). The route and start
+// time are captured when a request first reaches the access helper, so the 503/
+// 500 paths from failed() are logged too, with the same requestId as the
+// X-Request-ID header. Never logs bodies or query strings.
+type RequestTrace = { requestId: string; route: string; startedAt: number };
+const traces = new AsyncLocalStorage<RequestTrace>();
+function beginRequest(request: Request) {
+  if (traces.getStore()) return;
+  traces.enterWith({ requestId: randomUUID(), route: new URL(request.url).pathname, startedAt: performance.now() });
+}
+function logRequest(status: number, requestId: string) {
+  const trace = traces.getStore();
+  if (!trace) return;
+  console.log(JSON.stringify({
+    requestId,
+    route: trace.route,
+    status,
+    statusClass: `${Math.floor(status / 100)}xx`,
+    latencyMs: Math.round(performance.now() - trace.startedAt),
+  }));
+}
 
 function hashPassword(password: string) {
   const salt = randomBytes(16).toString("hex");
@@ -148,6 +171,7 @@ export function sameOrigin(request: Request) {
   if (!originHost || originHost !== host) throw new AccessError(403, message);
 }
 export function requirePrincipal(request: Request, permission?: PermissionKey) {
+  beginRequest(request);
   const user = principal(request);
   if (!user) throw new AccessError(401, "سجّل الدخول بحساب فعّال.");
   if (permission && !allowed(user, permission)) throw new AccessError(403, "هذه الصلاحية غير متاحة لحسابك.");
@@ -181,10 +205,11 @@ export function respond(data: unknown, status = 200, third?: HeadersInit | { req
     headers = third as HeadersInit;
     requestId = fourth?.requestId;
   }
-  const resolvedId = requestId ?? requestIdFromHeaders(headers) ?? randomUUID();
+  const resolvedId = requestId ?? requestIdFromHeaders(headers) ?? traces.getStore()?.requestId ?? randomUUID();
   const all = new Headers(headers);
   all.set("Cache-Control", "no-store");
   all.set("X-Request-ID", resolvedId);
+  logRequest(status, resolvedId);
   return Response.json(data, { status, headers: all });
 }
 function isHttpError(error: unknown): error is AccessError | CycleError | TransitionRejection {
@@ -199,7 +224,7 @@ function isSqliteBusy(error: unknown): boolean {
   return text.includes("busy") || text.includes("locked");
 }
 export function failed(error: unknown) {
-  const requestId = randomUUID();
+  const requestId = traces.getStore()?.requestId ?? randomUUID();
   if (isHttpError(error)) {
     console.error({ requestId, error: error.message, stack: error.stack });
     return respond({ error: error.message }, error.status, { requestId });
@@ -212,6 +237,7 @@ export function failed(error: unknown) {
   return respond({ error: "تعذر إكمال الطلب.", requestId }, 500, { requestId });
 }
 export async function bodyOf(request: Request, maxBytes=16384) {
+  beginRequest(request);
   sameOrigin(request);
   if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") throw new AccessError(415, "صيغة الطلب غير مدعومة.");
   const reader = request.body?.getReader();
