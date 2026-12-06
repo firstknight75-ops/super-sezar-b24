@@ -6,7 +6,7 @@ import {Activity, BellRing, ChartNoAxesCombined, ClipboardCheck, CreditCard, Dat
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {useEffect,useState} from "react";
 import {PasswordButton,endSession,restoreOwnerPermissions} from "../dcb/account-session";
-import {roleLabels} from "@/lib/access/seed";
+import {permissionPresets,roleLabels} from "@/lib/access/seed";
 import type {AppUser,PermissionKey} from "@/lib/dcb/types";
 
 const groups=[
@@ -29,6 +29,8 @@ export function WorkspaceShell({user,page,title,today,demo,nav,children}:Props){
   },[user.role]);
   const labels=new Map(nav.map(([key,[label]])=>[key,label]));
   const groupLabel=groups.find(g=>Object.hasOwn(g.links,page))?.label;
+  // Only a withdrawal the owner cannot undo by hand needs the recovery button.
+  const missingBaseline=user.role==="gm"&&permissionPresets.gm.some(key=>!user.permissions.includes(key));
   function menu(){
     return <>
       <nav aria-label="الشاشات" className="sezar-nav">
@@ -44,7 +46,7 @@ export function WorkspaceShell({user,page,title,today,demo,nav,children}:Props){
       </nav>
       <div className="sezar-account">
         <div className="sezar-identity"><i className="sezar-role-dot" aria-hidden="true"/><span><small>{roleLabels[user.role]}</small><strong>{user.name}</strong></span></div>
-        {user.role==="gm"&&<button type="button" className="erp-account-link" onClick={()=>void restoreOwnerPermissions()}>استعادة صلاحياتي الأساسية</button>}
+        {missingBaseline&&<button type="button" className="erp-account-link" onClick={()=>void restoreOwnerPermissions()}>استعادة صلاحياتي الأساسية</button>}
         <PasswordButton/>
         <button type="button" className="erp-account-link" onClick={()=>void endSession()}><LogOut size={15} aria-hidden="true"/> تسجيل الخروج</button>
       </div>
