@@ -24,14 +24,15 @@ with sync_playwright() as pw:
     expect(box).to_be_checked()
     assert box.is_enabled(), "the owner's permission toggle is still disabled"
 
-    box.uncheck()
+    # The box is server-confirmed: it flips only after the save returns.
+    box.click()
     expect(page.get_by_role("status")).to_contain_text("سُحبت صلاحية " + PERMISSION)
     expect(box).not_to_be_checked()
 
     page.reload()
     owner_row(page).locator(".erp-user-head").click()
     expect(owner_row(page).get_by_label(PERMISSION, exact=True)).not_to_be_checked()
-    owner_row(page).get_by_label(PERMISSION, exact=True).check()
+    owner_row(page).get_by_label(PERMISSION, exact=True).click()
     expect(page.get_by_role("status")).to_contain_text("مُنحت صلاحية " + PERMISSION)
     expect(owner_row(page).get_by_label(PERMISSION, exact=True)).to_be_checked()
     expect(page.locator(".erp-audit")).to_contain_text("منح " + PERMISSION)
