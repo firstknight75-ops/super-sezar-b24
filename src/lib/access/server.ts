@@ -131,11 +131,27 @@ function throttle(user:AppUser,route:string){
     writeRates.set(key,{since:now,count:1});
   }else if(++previous.count>(route.includes("core")||route.includes("scenario")?30:240))throw new AccessError(429,"تجاوز الحساب حد الطلبات خلال دقيقة. انتظر قليلاً قبل المحاولة.");
 }
+// Mutations must come from this origin. Reject cross-site requests via
+// Sec-Fetch-Site when the browser sends it; otherwise a present Origin must
+// match Host. Caddy passes the original Host through to a plain-HTTP upstream,
+// so Host is the public host there. A request with neither header is allowed:
+// it cannot be a cross-site browser form or fetch.
+export function sameOrigin(request: Request) {
+  if (request.method === "GET" || request.method === "HEAD" || request.method === "OPTIONS") return;
+  const message = "افتح سيزار من نفس الموقع لإرسال الطلب.";
+  if (request.headers.get("sec-fetch-site") === "cross-site") throw new AccessError(403, message);
+  const origin = request.headers.get("origin");
+  if (!origin) return;
+  let originHost = "";
+  try { originHost = new URL(origin).host; } catch { /* "null" or malformed */ }
+  const host = request.headers.get("host") || new URL(request.url).host;
+  if (!originHost || originHost !== host) throw new AccessError(403, message);
+}
 export function requirePrincipal(request: Request, permission?: PermissionKey) {
   const user = principal(request);
   if (!user) throw new AccessError(401, "سجّل الدخول بحساب فعّال.");
   if (permission && !allowed(user, permission)) throw new AccessError(403, "هذه الصلاحية غير متاحة لحسابك.");
-  if(request.method==="POST")throttle(user,new URL(request.url).pathname);
+  if(request.method==="POST"){sameOrigin(request);throttle(user,new URL(request.url).pathname);}
   return user;
 }
 function isRespondOptions(value: unknown): value is { requestId?: string; headers?: HeadersInit } {
@@ -196,7 +212,7 @@ export function failed(error: unknown) {
   return respond({ error: "تعذر إكمال الطلب.", requestId }, 500, { requestId });
 }
 export async function bodyOf(request: Request, maxBytes=16384) {
-  if (request.headers.get("sec-fetch-site") === "cross-site") throw new AccessError(403, "افتح سيزار لإرسال الطلب.");
+  sameOrigin(request);
   if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") throw new AccessError(415, "صيغة الطلب غير مدعومة.");
   const reader = request.body?.getReader();
   if (!reader) throw new AccessError(400, "الطلب فارغ.");

@@ -97,6 +97,9 @@ test("request boundary rejects unsupported methods and malformed or oversized in
   assert.equal((await raw("broken")).status,400);
   assert.equal((await raw("{}",{"Content-Type":"text/plain"})).status,415);
   assert.equal((await raw("{}",{"Sec-Fetch-Site":"cross-site"})).status,403);
+  assert.equal((await raw("{}",{"Origin":"http://evil.example"})).status,403);
+  assert.equal((await raw("{}",{"Origin":"null"})).status,403);
+  assert.equal((await raw(JSON.stringify({operation:"invalid",input:{}}),{"Origin":base})).status,422);
   assert.equal((await raw(JSON.stringify({ input:"x".repeat(70*1024) }))).status,413);
 });
 
