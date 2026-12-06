@@ -68,6 +68,11 @@ function database() {
       // Risk (documented): a single misconfigured production env var (SEZAR_BOOTSTRAP=1)
       // would re-seed the 5 known bootstrap accounts. Mitigate operationally: never set
       // SEZAR_BOOTSTRAP in production; rotate/remove after first login.
+      // Second guard (mode-aware: SEZAR_ALLOW_SEED_IN_LIVE=1 required only when the cycle
+      // store is in live mode) is DEFERRED to C8.5: accounts DB has no access to the cycle
+      // store's metadata.mode, and coupling them would be a larger change than the
+      // defense-in-depth value. Current single guard (SEZAR_BOOTSTRAP) + console.warn +
+      // operational discipline remains the protection. Revisit in C8.5.
       if (!db.prepare("SELECT 1 FROM accounts LIMIT 1").get() && process.env.SEZAR_BOOTSTRAP === "1") {
         console.warn("[sezar] Seeding bootstrap accounts (SEZAR_BOOTSTRAP=1). Disable SEZAR_BOOTSTRAP after first login; never set it in production.");
         const welcome = seedUsers.filter(user => user.active).map(user => ({
