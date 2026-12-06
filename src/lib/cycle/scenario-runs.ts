@@ -44,11 +44,14 @@ export async function runScenario(request:Request, engine:ScenarioEngine, contex
     inputFingerprint:fingerprint,recordedAt:at,caseVersion:record.version,
     rule:record.detections?.find(event=>event.id===record.detectionId)?.rule,
   };
-  db().prepare("INSERT INTO scenario_runs(id,case_id,case_version,operation,actor,created,snapshot,input_fingerprint) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(case_id,case_version,operation,actor,input_fingerprint) DO NOTHING").run(id,record.id,record.version,operation,
+  // A replay of the same input from the same source is one run; a manual run and
+  // a registered-source run over the same input keep separate rows because their
+  // provenance differs.
+  db().prepare("INSERT INTO scenario_runs(id,case_id,case_version,operation,actor,created,snapshot,input_fingerprint) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING").run(id,record.id,record.version,operation,
     actor.id,at,JSON.stringify({input,result,engine:reply.engine,reference:reply.data_reference,provenance,projection:output.projection}),
     fingerprint);
-  const run=db().prepare("SELECT id,snapshot FROM scenario_runs WHERE case_id=? AND case_version=? AND operation=? AND actor=? AND input_fingerprint=?")
-    .get(record.id,record.version,operation,actor.id,fingerprint);
+  const run=db().prepare("SELECT id,snapshot FROM scenario_runs WHERE case_id=? AND case_version=? AND operation=? AND actor=? AND input_fingerprint=? AND json_extract(snapshot,'$.provenance.origin')=?")
+    .get(record.id,record.version,operation,actor.id,fingerprint,String(provenance.origin));
   if(!run)throw new Error("تعذر تسجيل تشغيل السيناريو.");
   return respond({...output,run_id:String(run.id),provenance:JSON.parse(String(run.snapshot)).provenance as RunProvenance},200,headers);
 }

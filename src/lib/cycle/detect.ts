@@ -35,7 +35,7 @@ export function observe(r:Record<string,unknown>,actor:string,today:string,inTra
     const city=typeof r.city==="string" ? r.city.trim() : "";
     const zone=typeof r.zone==="string" ? r.zone.trim() : "";
     if(!city||!zone)throw new CycleError(422,"راجع المدينة والمنطقة.");
-    if(city&&zone&&d.prepare(`SELECT 1 FROM observation_location_seen
+    if(process.env.SEZAR_COMMERCIAL==="1"&&city&&zone&&d.prepare(`SELECT 1 FROM observation_location_seen
       WHERE topic=? AND subject=? AND (city<>? OR zone<>?) LIMIT 1`).get(topic,subject,city,zone))
       throw new CycleError(409,"رمز الموضوع مستخدم في نطاق آخر. خصص رمزًا ثابتًا لكل فرع أو منطقة.");
     if(city&&city.length<=250&&zone&&zone.length<=250)
