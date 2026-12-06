@@ -23,7 +23,7 @@ with sync_playwright() as pw:
     expect(page.locator(".cc-case-row").first).to_be_visible()
     assert not page.evaluate("window.loginShown"), "Login form flashed during authenticated navigation"
     assert page.evaluate("window.documentMarker") == marker, "Navigation reloaded the page"
-    page.locator(".sezar-nav a[href='/me']").click()
+    page.locator("a[href='/me']").first.click()
     page.locator(f"main a[href='{case_url}']").click()
     expect(page.get_by_label("سجل القضية")).to_be_visible()
     page.get_by_role("button",name="قارن الاستمرار والتحويل والعرض").click()

@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as directory:
                 time.sleep(.15)
         else:
             raise RuntimeError("Server did not start.")
-        for path in ("tests/desk-browser.py", "tests/intake-browser.py"):
+        for path in ("tests/desk-browser.py", "tests/intake-browser.py", "tests/navigation-browser.py"):
             subprocess.run([sys.executable, "-u", path], env=env, check=True)
     finally:
         server.terminate()
