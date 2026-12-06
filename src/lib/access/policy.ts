@@ -46,6 +46,10 @@ export function canGrantPermissions(actor: AppUser, target: AppUser) {
 // owner has no users_admin, so a revoked pulse could not be restored by them.
 export const mayRevoke = (target: AppUser, key: PermissionKey) =>
   !(target.role === "gm" && ownersOnly.includes(key));
+// A city scope closes the company-wide strategy to the owner (mayReadStrategy
+// needs a full scope), so the owner's scope is never narrowed.
+export const mayScopeCities = (target: AppUser, cities: string[]) =>
+  !(target.role === "gm" && cities.length > 0);
 
 // Strategy is company-wide. City-scoped users keep access to their regional KPI view.
 export const mayReadStrategy=(user:AppUser)=>!user.cities?.length&&(allowed(user,"pulse")||allowed(user,"dashboard"));

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
@@ -46,8 +47,15 @@ test("account changes persist, isolate each identity and restrict active session
     const baseline = ["core","pulse","approvals","alerts","deviations","pricing","collection","tasks","ask","weekly","reliability","group","rules_admin"].sort();
     assert.deepEqual([...restoredUser.permissions].sort(), baseline);
     assert.deepEqual((await (await request("access/session",owner)).json()).user.permissions.sort(), baseline);
-    assert.equal((await request("access/users",admin,{action:"cities",id:"U-001",cities:["البصرة"]})).status,200);
-    assert.deepEqual((await (await request("access/session",owner)).json()).user.cities,["البصرة"]);
+    const legacy = new DatabaseSync(join(dir, "accounts.sqlite"));
+    legacy.prepare("INSERT INTO account_cities(account,city) VALUES('U-001','البصرة')").run();
+    legacy.close();
+    assert.equal((await request("access/permissions",owner,{action:"restore"})).status,200);
+    assert.deepEqual((await (await request("access/session",owner)).json()).user.cities,[]);
+    // A narrowed scope closes the company-wide strategy to the owner, so the
+    // app manager cannot impose one; the owner's recovery clears a leftover.
+    assert.equal((await request("access/users",admin,{action:"cities",id:"U-001",cities:["البصرة"]})).status,422);
+    assert.deepEqual((await (await request("access/session",owner)).json()).user.cities,[]);
     assert.equal((await request("access/users",admin,{action:"cities",id:"U-001",cities:[]})).status,200);
     const self = (await (await request("access/users",admin)).json()).users.find(user => user.username === "marwa.admin");
     assert.equal((await request("access/users",admin,{action:"permission",id:self.id,key:"reliability",granted:false})).status,403);

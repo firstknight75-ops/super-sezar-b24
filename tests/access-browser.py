@@ -20,7 +20,9 @@ with sync_playwright() as pw:
 
     owner_row(page).locator(".erp-user-head").click()
     expect(owner_row(page).get_by_text("حساب محمي")).to_have_count(0)
-    expect(owner_row(page).get_by_text("المدن المسموحة", exact=False).first).to_be_visible()
+    # The owner's scope stays full: no city form, only the note that says so.
+    expect(owner_row(page).get_by_text("لا يُقيَّد نطاق المالك", exact=False).first).to_be_visible()
+    expect(owner_row(page).locator("input[name='cities']")).to_have_count(0)
     box = owner_row(page).get_by_label(PERMISSION, exact=True)
     expect(box).to_be_checked()
     assert box.is_enabled(), "the owner's permission toggle is still disabled"
@@ -70,4 +72,8 @@ with sync_playwright() as pw:
     owner.get_by_role("button", name="استعادة صلاحياتي الأساسية").click()
     expect(owner.locator(".sezar-nav a[href='/rules']")).to_be_visible(timeout=10000)
     expect(owner.get_by_role("button", name="استعادة صلاحياتي الأساسية")).to_have_count(0)
+    # Other accounts keep their editable city scope.
+    omar = page.locator("article.erp-user").filter(has_text="omar.sales")
+    omar.locator(".erp-user-head").click()
+    expect(omar.locator("input[name='cities']")).to_have_count(1)
     print("PASS accounts screen grants and revokes the owner's permissions and keeps self-editing locked")

@@ -130,11 +130,12 @@ export function UsersScreen() {
                 <span>{permissionLabels[key]}</span>
               </label>;
             })}</div>
-            {grants && <form key={user.cities?.join("،")} className="erp-row-actions" onSubmit={e=>{
+            {grants && user.role !== "gm" && <form key={user.cities?.join("،")} className="erp-row-actions" onSubmit={e=>{
               e.preventDefault();const cities=String(new FormData(e.currentTarget).get("cities")||"").split(/[,،]/).map(s=>s.trim()).filter(Boolean);
               void save({action:"cities",id:user.id,cities},"حُفظ نطاق المدن.");
             }}><label>المدن المسموحة (افصل بفاصلة؛ الفراغ يعني كل المدن)<input name="cities" defaultValue={user.cities?.join("، ")||""}/></label>
               <button disabled={busy}>حفظ نطاق الحساب</button></form>}
+            {grants && user.role === "gm" && <p style={{fontSize:"12px",color:"var(--muted-foreground, #6f7a89)"}}>نطاق المدن: كل المدن — لا يُقيَّد نطاق المالك.</p>}
             {editable && <div className="erp-row-actions">
               <button type="button" disabled={busy} className="erp-secondary" onClick={() => setEditor("reset")}>إعادة تعيين كلمة المرور</button>
               <button type="button" disabled={busy} className={user.active ? "erp-danger" : "erp-secondary"}

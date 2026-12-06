@@ -7,7 +7,7 @@ import { permissionLabels, permissionPresets, seedUsers } from "@/lib/access/see
 import { CycleError } from "@/lib/cycle/actions";
 import { TransitionRejection } from "@/lib/cycle/transitions";
 import type { AppUser, PermissionKey, Role } from "@/lib/dcb/types";
-import { allowed, canGrantPermissions, canManage, isGrantable, mayRevoke } from "./policy";
+import { allowed, canGrantPermissions, canManage, isGrantable, mayRevoke, mayScopeCities } from "./policy";
 
 export class AccessError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -346,6 +346,7 @@ export function restoreOwnPermissions(actor: AppUser) {
   db.exec("BEGIN IMMEDIATE");
   try {
     upsert(db, { ...actor, permissions: [...permissionPresets.gm] });
+    db.prepare("DELETE FROM account_cities WHERE account=?").run(actor.id);
     db.prepare("INSERT INTO account_audit (actor,target,action,at) VALUES (?,?,?,?)")
       .run(actor.username, actor.username, "استعادة صلاحيات المالك الأساسية", new Date().toISOString());
     db.exec("COMMIT");
@@ -392,6 +393,8 @@ export function updateAccounts(actor: AppUser, input: Record<string, unknown>) {
         if(!Array.isArray(input.cities)||input.cities.length>30||input.cities.some(city=>typeof city!=="string"||!city.trim()||city.length>80))
           throw new AccessError(422,"راجع قائمة المدن.");
         const cities=[...new Set(input.cities.map(city=>city.trim()))];
+        if (!mayScopeCities(target, cities))
+          throw new AccessError(422, "نطاق المالك كامل دائمًا: تقييد المدن يغلق عنه الاستراتيجية.");
         db.prepare("DELETE FROM account_cities WHERE account=?").run(target.id);
         for(const city of cities)db.prepare("INSERT INTO account_cities VALUES(?,?)").run(target.id,city);
         label="تعديل نطاق المدن";
