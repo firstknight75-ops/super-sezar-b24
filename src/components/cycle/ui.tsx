@@ -137,7 +137,7 @@ export function CaseView({c,role,today,send,busy,openModel,permissions,toolbar,f
  const last=displayOutcome(c);
  const sorted=[...c.proofs].sort((a,b)=>b.effect-a.effect);
  return <>
-   <Header title={c.title} summary={c.city+" · "+c.zone+" · "+c.product}><div className="cc-case-meta"><StatusBadge kind="stage" value={c.topic}/><Badge tone={c.severity==="red"?"red":c.severity==="amber"?"amber":"green"}>{c.severity==="red"?"خطر":c.severity==="amber"?"متابعة":"مستقر"}</Badge><StatusBadge kind="stage" value={c.stage} label={stages[c.stage]}/></div></Header>
+   <Header title={c.title} summary={c.city+" · "+c.zone+" · "+c.product}><div className="cc-case-meta"><StatusBadge kind="stage" value={c.topic}/><Badge tone={c.severity==="red"?"red":c.severity==="amber"?"amber":"green"}>{c.severity==="red"?"خطر":c.severity==="amber"?"متابعة":"مستقر"}</Badge><StatusBadge kind="stage" value={c.stage} label={stages[c.stage]} className={urgent(c,today)?"border-[var(--danger-border)]! bg-[var(--danger-bg)]! text-[var(--danger)]!":undefined}/></div></Header>
    {toolbar}
    <section className="cc-hero cc-case-hero">
      <div className="cc-hero-copy"><span className="cc-hero-line">{c.id} · {dateText(c.opened)} · {topics[c.topic]}</span>
