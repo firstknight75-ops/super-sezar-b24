@@ -35,6 +35,17 @@ test("account changes persist, isolate each identity and restrict active session
     // restore it, so it is not revocable even by the app manager.
     assert.equal((await request("access/users",admin,{action:"permission",id:"U-001",key:"pulse",granted:false})).status,422);
     assert.ok((await (await request("access/session",owner)).json()).user.permissions.includes("pulse"));
+    // Every other withdrawal stays possible, but the owner restores the role's
+    // baseline themselves, and only the owner can.
+    assert.equal((await request("access/users",admin,{action:"permission",id:"U-001",key:"rules_admin",granted:false})).status,200);
+    assert.ok(!(await (await request("access/session",owner)).json()).user.permissions.includes("rules_admin"));
+    assert.equal((await request("access/permissions",admin,{action:"restore"})).status,403);
+    const restored = await request("access/permissions",owner,{action:"restore"});
+    assert.equal(restored.status,200);
+    const restoredUser = (await restored.json()).user;
+    const baseline = ["core","pulse","approvals","alerts","deviations","pricing","collection","tasks","ask","weekly","reliability","group","rules_admin"].sort();
+    assert.deepEqual([...restoredUser.permissions].sort(), baseline);
+    assert.deepEqual((await (await request("access/session",owner)).json()).user.permissions.sort(), baseline);
     assert.equal((await request("access/users",admin,{action:"cities",id:"U-001",cities:["البصرة"]})).status,200);
     assert.deepEqual((await (await request("access/session",owner)).json()).user.cities,["البصرة"]);
     assert.equal((await request("access/users",admin,{action:"cities",id:"U-001",cities:[]})).status,200);

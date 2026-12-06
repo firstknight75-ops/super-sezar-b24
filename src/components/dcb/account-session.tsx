@@ -21,6 +21,8 @@ export async function accessRequest(url: string, method = "GET", data?: Record<s
   if (!response.ok) throw new Error(result.error || "تعذر إتمام الإجراء.");
   return result;
 }
+// The owner restores the role's baseline screens after any grant was withdrawn.
+export const restoreOwnerPermissions = () => accessRequest("permissions", "POST", { action: "restore" });
 const PasswordContext = createContext(() => {});
 
 export function AccountSession({ children }: { children: ReactNode }) {

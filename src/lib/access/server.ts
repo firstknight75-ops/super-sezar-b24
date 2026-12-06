@@ -338,6 +338,20 @@ export function changePassword(request: Request, data: Record<string, unknown>) 
   } catch (error) { db.exec("ROLLBACK"); throw error; }
   return logout(request);
 }
+// The owner outranks every account, so losing a screen must not be permanent:
+// they restore exactly their role's baseline, never anything beyond it.
+export function restoreOwnPermissions(actor: AppUser) {
+  if (actor.role !== "gm") throw new AccessError(403, "استعادة الصلاحيات متاحة للمالك فقط.");
+  const db = database();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    upsert(db, { ...actor, permissions: [...permissionPresets.gm] });
+    db.prepare("INSERT INTO account_audit (actor,target,action,at) VALUES (?,?,?,?)")
+      .run(actor.username, actor.username, "استعادة صلاحيات المالك الأساسية", new Date().toISOString());
+    db.exec("COMMIT");
+  } catch (error) { db.exec("ROLLBACK"); throw error; }
+  return { user: parse(db.prepare("SELECT * FROM accounts WHERE id=?").get(actor.id)!) };
+}
 export function updateAccounts(actor: AppUser, input: Record<string, unknown>) {
   const db = database();
   const action = input.action;

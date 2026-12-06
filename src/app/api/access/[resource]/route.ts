@@ -1,5 +1,5 @@
 import { AccessError, accountList, bodyOf, changePassword, ensureAccounts, failed, login, logout,
-  principal, requirePrincipal, respond, updateAccounts } from "@/lib/access/server";
+  principal, requirePrincipal, respond, restoreOwnPermissions, updateAccounts } from "@/lib/access/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,6 +26,7 @@ export async function POST(request: Request, { params }: Context) {
     if (resource === "login") return login(request, data);
     if (resource === "logout") return logout(request);
     if (resource === "password") return changePassword(request, data);
+    if (resource === "permissions") return respond(restoreOwnPermissions(requirePrincipal(request)));
     if (resource === "users") return respond(updateAccounts(requirePrincipal(request, "users_admin"), data));
     throw new AccessError(404, "المسار غير متاح.");
   } catch (error) { return failed(error); }

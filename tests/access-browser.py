@@ -56,4 +56,12 @@ with sync_playwright() as pw:
     me.locator(".erp-user-head").click()
     expect(me.get_by_text("لا يمكنك تعديل صلاحياتك")).to_be_visible()
     assert me.get_by_label("موثوقية البيانات", exact=True).is_disabled(), "the app manager can edit their own permissions"
+
+    # The owner restores the baseline screens himself after a withdrawal.
+    owner_row(page).get_by_label("قواعد الانحرافات", exact=True).click()
+    expect(page.get_by_role("status")).to_contain_text("سُحبت صلاحية قواعد الانحرافات")
+    owner.goto(ORIGIN)
+    expect(owner.locator(".sezar-nav a[href='/rules']")).to_have_count(0)
+    owner.get_by_role("button", name="استعادة صلاحياتي الأساسية").click()
+    expect(owner.locator(".sezar-nav a[href='/rules']")).to_be_visible(timeout=10000)
     print("PASS accounts screen grants and revokes the owner's permissions and keeps self-editing locked")

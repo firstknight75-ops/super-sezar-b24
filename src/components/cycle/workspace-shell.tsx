@@ -5,7 +5,7 @@ import type {ReactNode} from "react";
 import {Activity, BellRing, ChartNoAxesCombined, ClipboardCheck, CreditCard, Database, FileText, Gauge, ChevronLeft, LayoutGrid, LogOut, MessageCircleQuestion, Package, Percent, SlidersHorizontal, Users} from "lucide-react";
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {useEffect,useState} from "react";
-import {PasswordButton,endSession} from "../dcb/account-session";
+import {PasswordButton,endSession,restoreOwnerPermissions} from "../dcb/account-session";
 import {roleLabels} from "@/lib/access/seed";
 import type {AppUser,PermissionKey} from "@/lib/dcb/types";
 
@@ -44,6 +44,7 @@ export function WorkspaceShell({user,page,title,today,demo,nav,children}:Props){
       </nav>
       <div className="sezar-account">
         <div className="sezar-identity"><i className="sezar-role-dot" aria-hidden="true"/><span><small>{roleLabels[user.role]}</small><strong>{user.name}</strong></span></div>
+        {user.role==="gm"&&<button type="button" className="erp-account-link" onClick={()=>void restoreOwnerPermissions()}>استعادة صلاحياتي الأساسية</button>}
         <PasswordButton/>
         <button type="button" className="erp-account-link" onClick={()=>void endSession()}><LogOut size={15} aria-hidden="true"/> تسجيل الخروج</button>
       </div>
