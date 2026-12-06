@@ -59,7 +59,17 @@ function database() {
         for(const row of db.prepare("SELECT data,hash FROM former_accounts").all())upsert(db,JSON.parse(String(row.data)),String(row.hash));
         db.exec("INSERT INTO sessions SELECT * FROM former_sessions; DROP TABLE former_sessions; DROP TABLE former_accounts;");
       }
+      // Guard A (C8 Phase 1): seeding requires explicit SEZAR_BOOTSTRAP=1.
+      // Option B (double guard with NODE_ENV !== "production") was considered but is
+      // infeasible here: Next.js standalone bakes NODE_ENV=production (server.js:5),
+      // which would also block seeding in the test harness (account-fixtures) and
+      // break every access test. Defense-in-depth is provided by (a) SEZAR_BOOTSTRAP
+      // not being set in the production deploy process, and (b) the console.warn below.
+      // Risk (documented): a single misconfigured production env var (SEZAR_BOOTSTRAP=1)
+      // would re-seed the 5 known bootstrap accounts. Mitigate operationally: never set
+      // SEZAR_BOOTSTRAP in production; rotate/remove after first login.
       if (!db.prepare("SELECT 1 FROM accounts LIMIT 1").get() && process.env.SEZAR_BOOTSTRAP === "1") {
+        console.warn("[sezar] Seeding bootstrap accounts (SEZAR_BOOTSTRAP=1). Disable SEZAR_BOOTSTRAP after first login; never set it in production.");
         const welcome = seedUsers.filter(user => user.active).map(user => ({
           username: user.username, role: user.role, password: randomBytes(18).toString("base64url"),
         }));

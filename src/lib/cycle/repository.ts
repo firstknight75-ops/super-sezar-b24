@@ -247,6 +247,7 @@ export function db(){
     `);
     if(!d.prepare("PRAGMA table_info(case_tasks)").all().some(x=>x.name==="ownerId"))d.exec("ALTER TABLE case_tasks ADD COLUMN ownerId TEXT");
     if(!d.prepare("PRAGMA table_info(scenario_runs)").all().some(x=>x.name==="input_fingerprint"))d.exec("ALTER TABLE scenario_runs ADD COLUMN input_fingerprint TEXT");
+    if(!d.prepare("PRAGMA table_info(scenario_runs)").all().some(x=>x.name==="origin"))d.exec("ALTER TABLE scenario_runs ADD COLUMN origin TEXT");
     if(String(d.prepare("SELECT sql FROM sqlite_master WHERE type='index' AND name='scenario_runs_input'").get()?.sql??"").includes("WHERE"))d.exec("DROP INDEX scenario_runs_input");
     const impactColumns=d.prepare("PRAGMA table_info(funded_case_impact)").all().map(x=>String(x.name));
     if(!impactColumns.includes("share"))d.exec("ALTER TABLE funded_case_impact ADD COLUMN share REAL NOT NULL DEFAULT 1");
@@ -254,9 +255,12 @@ export function db(){
     const caseColumns=d.prepare("PRAGMA table_info(cases)").all().map(x=>String(x.name));
     if(caseColumns.includes("topic")&&caseColumns.includes("subjectId")&&caseColumns.includes("city")&&caseColumns.includes("zone"))
       d.exec("DROP INDEX IF EXISTS active_subject; CREATE UNIQUE INDEX IF NOT EXISTS active_subject ON cases(topic,subjectId,city,zone) WHERE subjectId IS NOT NULL AND stage NOT IN ('closed','rejected');");
-    d.exec(`CREATE UNIQUE INDEX IF NOT EXISTS scenario_runs_input ON scenario_runs(case_id,case_version,operation,actor,input_fingerprint);
-      UPDATE OR IGNORE scenario_runs SET input_fingerprint=json_extract(snapshot,'$.provenance.inputFingerprint')
+    d.exec("DROP INDEX IF EXISTS scenario_runs_input");
+    d.exec(`UPDATE OR IGNORE scenario_runs SET input_fingerprint=json_extract(snapshot,'$.provenance.inputFingerprint')
       WHERE input_fingerprint IS NULL AND json_extract(snapshot,'$.provenance.inputFingerprint') IS NOT NULL;`);
+    d.exec(`UPDATE OR IGNORE scenario_runs SET origin=json_extract(snapshot,'$.provenance.origin')
+      WHERE origin IS NULL AND json_extract(snapshot,'$.provenance.origin') IS NOT NULL;`);
+    d.exec("CREATE UNIQUE INDEX IF NOT EXISTS scenario_runs_input ON scenario_runs(case_id,case_version,operation,actor,origin,input_fingerprint);");
     if(seededDemo)seedDemoReference(d,dateInBaghdad());
     d.exec("COMMIT");connection=d;return d;
   }catch(e){d.close();throw e;}

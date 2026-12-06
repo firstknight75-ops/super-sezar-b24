@@ -1,3 +1,5 @@
+// مؤقتًا: نسخة C8 Phase 1. الأصل في lib/dcb/chart-theme.ts.
+// توحيد في C8.5 بعد إزالة dcb/.
 export const palette = {
   emerald: "#2b7a50",
   amber: "#9a6a08",

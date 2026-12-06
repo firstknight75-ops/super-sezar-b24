@@ -1,3 +1,5 @@
+// C8 Phase 1: يغطي src/lib و src/app/api فقط.
+// components/cycle خارج النطاق — انظر Path D item 15.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
