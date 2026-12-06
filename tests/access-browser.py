@@ -58,6 +58,7 @@ with sync_playwright() as pw:
     assert me.get_by_label("موثوقية البيانات", exact=True).is_disabled(), "the app manager can edit their own permissions"
 
     # The owner restores the baseline screens himself after a withdrawal.
+    owner_row(page).locator(".erp-user-head").click()
     owner_row(page).get_by_label("قواعد الانحرافات", exact=True).click()
     expect(page.get_by_role("status")).to_contain_text("سُحبت صلاحية قواعد الانحرافات")
     owner.goto(ORIGIN)
