@@ -261,6 +261,8 @@ export function db(){
     d.exec(`UPDATE OR IGNORE scenario_runs SET origin=json_extract(snapshot,'$.provenance.origin')
       WHERE origin IS NULL AND json_extract(snapshot,'$.provenance.origin') IS NOT NULL;`);
     d.exec("CREATE UNIQUE INDEX IF NOT EXISTS scenario_runs_input ON scenario_runs(case_id,case_version,operation,actor,origin,input_fingerprint);");
+    if(d.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='case_measures'").get())
+      d.exec("CREATE UNIQUE INDEX IF NOT EXISTS case_measures_case_offset ON case_measures(case_id,\"offset\");");
     if(seededDemo)seedDemoReference(d,dateInBaghdad());
     d.exec("COMMIT");connection=d;return d;
   }catch(e){d.close();throw e;}
