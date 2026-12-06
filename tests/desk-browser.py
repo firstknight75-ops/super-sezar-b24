@@ -7,7 +7,7 @@ with sync_playwright() as p:
     page.goto(ORIGIN)
     sign_in(page,"ceasar")
     expect(page.get_by_role("heading",name="المطلوب مني",exact=True)).to_be_visible()
-    expect(page).to_have_url(ORIGIN+"/me")
+    expect(page).to_have_url(ORIGIN+"/")
     page.reload()
     expect(page.get_by_role("heading",name="المطلوب مني",exact=True)).to_be_visible()
     page.locator("main a[href^='/cases/']").first.click()
