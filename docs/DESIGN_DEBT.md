@@ -109,6 +109,10 @@ migration. Until then the case header shows one `StatusBadge` (stage) and one le
 true. It now carries the stage tone only. The severity chip still turns red in that case, so no
 urgency signal is lost — but the redundant double-red on the header is gone.
 
+**Measured size mismatch (browser, 1440px):** `StatusBadge` renders 32px tall (icon + `py-0.5`),
+the legacy `.cc-badge` severity chip renders 26px. Side by side in the case header they do not
+share a centre line. Resolve with the severity kind in Phase 6 rather than shrinking `StatusBadge`.
+
 ## 8. Two `Button` implementations
 
 `src/components/cycle/ui.tsx:19` exports a local `Button` (`cc-btn`, `secondary`, `disabled`) and

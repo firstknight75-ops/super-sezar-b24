@@ -6,7 +6,7 @@ import { DataBars,ImpactTrend } from "@/components/dcb/analytics";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ArrowUpLeft, ChevronLeft, Clock3, ScrollText, Check } from "lucide-react";
 import {caseLabForecast,schedule,finalWindow, age, compareCases, daysFrom, displayOutcome, loss, measurementValue, netLoss, roles, stages, topics, urgent, type Case, type Role } from "@/lib/cycle/domain";
-import { Card, CardAction, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert } from "@/components/ui/alert";
 import { StatusBadge } from "@/components/ui/status-badge";
 
@@ -28,12 +28,13 @@ export function Header({title,summary,children}:{title:string;summary:string;chi
 export function Panel({title,children,tail}:{title?:string;children:ReactNode;tail?:ReactNode}) {
   return <section className="cc-panel cc-panel-card">{title&&<header className="cc-panel-head"><h2>{title}</h2>{tail}</header>}<div className="cc-panel-body">{children}</div></section>;
 }
-// نسخة شاشة القضية من Panel: نفس الهيكل (عنوان + tail + جسم) على مكوّن Card.
-// Panel الأصلي يبقى كما هو لبقية الشاشات.
-function CasePanel({title,children,tail}:{title?:string;children:ReactNode;tail?:ReactNode}) {
-  return <Card variant="default">
-    {title&&<CardHeader><CardTitle>{title}</CardTitle>{tail&&<CardAction>{tail}</CardAction>}</CardHeader>}
-    <CardBody>{children}</CardBody>
+// نسخة شاشة القضية من Panel على مكوّن Card. Panel الأصلي يبقى لبقية الشاشات.
+// لا tail: المواضع الأربعة لا تستخدمه، وإسقاطه يُزيل فرعًا وشرطًا. الحشوات وحدّ الفصل
+// تعيد مقاييس cc-panel-card حرفيًا (رأس 13/18، جسم 14/18/16) فيبقى الاستبدال بلا أثر بصري.
+function CasePanel({title,children}:{title:string;children:ReactNode}) {
+  return <Card variant="default" className="gap-0 py-0">
+    <CardHeader className="border-b-[1px] border-[var(--line-2)] px-[18px] py-[13px]"><CardTitle>{title}</CardTitle></CardHeader>
+    <CardBody className="px-[18px] pt-[14px] pb-4">{children}</CardBody>
   </Card>;
 }
 export function Kpi({label,value,note,tone="neutral",icon}:{label:string;value:ReactNode;note?:string;tone?:"neutral"|"danger"|"warn"|"ok"|"role";icon?:ReactNode}) {

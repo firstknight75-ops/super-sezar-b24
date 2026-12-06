@@ -92,8 +92,8 @@ function StatusBadge({
       {...props}
     >
       <Icon aria-hidden="true" className="size-[var(--icon-sm)] shrink-0" />
-            <span className="truncate">{text}</span>
-</span>
+      <span className="truncate">{text}</span>
+    </span>
   )
 }
 
