@@ -259,7 +259,7 @@ NODE_TLS_REJECT_UNAUTHORIZED=0 node scripts/production-acceptance.mjs load --bas
 
 ### الالتزام وCI
 
-الالتزام: يُملأ بعد الإيداع. نتيجة CI (الوظائف الثلاث `build-and-test` و`backup-restore` و`browser`): تُملأ بعد الالتزام.
+الالتزام `a98be4e7a124b6fbd6ca87205467655c106fed26` على `fix/report-19a18e1` فوق `19a18e1`، وطلب الدمج [#3](https://github.com/firstknight75-ops/super-sezar-b24/pull/3) إلى `main`. CI (الوظائف الثلاث `build-and-test` و`backup-restore` و`browser`): **ناجحة كلها** على الالتزام نفسه — https://github.com/firstknight75-ops/super-sezar-b24/actions/runs/47742994708 (انتهت 2026-12-07T03:33:52Z، بما فيها فحص المتصفح وزر استعادة الصلاحيات).
 
 ### ما يمنع إعلان الجاهزية التجارية
 
