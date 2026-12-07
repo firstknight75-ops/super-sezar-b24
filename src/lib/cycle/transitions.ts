@@ -34,6 +34,9 @@ export const TRANSITIONS: Transition[] = [
   { action: "request-opinion", from: "proposed", to: "proposed", roles: (r) => r === "gm" },
   { action: "finance-review", from: "proposed", to: "proposed", roles: (r) => r === "gm" },
   { action: "assign", from: "approved", to: "assigned", roles: (r) => r === "gm" },
+  // Reassigning an active task keeps the case in execution; the new deadline
+  // and owner replace the old ones and a new notice follows the new account.
+  { action: "assign", from: "assigned", to: "assigned", roles: (r) => r === "gm" },
   { action: "proof", from: "assigned", to: "assigned",
     roles: (r, accountId, c) => {
       if (r !== "sales") return c.tasks.some((t) => t.role === r && (!t.ownerId || t.ownerId === accountId));

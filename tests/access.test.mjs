@@ -22,6 +22,10 @@ test("account changes persist, isolate each identity and restrict active session
     });
     assert.equal((await request("access/users")).status,401);
     assert.equal((await request("access/users",originalSales)).status,403);
+    // The import exercise log is the app manager's screen, on the server too.
+    assert.equal((await request("import-runs",originalSales)).status,403);
+    assert.equal((await request("import-runs",originalSales,{templateId:"x",fileName:"x",at:"x",rows:0,valid:0,rejected:0,rejectReason:"",checks:[],integrityErrors:[],verdict:"accepted"})).status,403);
+    assert.notEqual((await request("import-runs",admin)).status,403);
     assert.equal((await request("cycle",admin)).status,403);
     assert.equal((await request("access/users",admin,{action:"active",id:"U-001",active:false})).status,403);
     assert.equal((await request("access/users",admin,{action:"permission",id:"U-002",key:"users_admin",granted:true})).status,422);

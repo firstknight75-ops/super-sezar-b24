@@ -68,7 +68,7 @@ function ActionForm({c,role,today,send,busy,permissions}:{c:Case;role:Role|"obse
   const last=c.measures.at(-1);
   const windows=schedule(c).filter(offset=>c.measurementStart&&daysFrom(c.measurementStart,offset)<=today&&offset>(last?.offset||0));
   const edit=permissions.decide&&role==="gm"&&c.stage==="proposed";
-  const assign=permissions.decide&&role==="gm"&&c.stage==="approved";
+  const assign=permissions.decide&&role==="gm"&&(c.stage==="approved"||c.stage==="assigned");
   const record=permissions.tasks&&c.stage==="assigned"&&own&&!own.proof;
   const measure=permissions.tasks&&role==="gm"&&c.stage==="impact"&&windows.length>0;
   const retry=permissions.tasks&&role==="gm"&&c.stage==="impact"&&last?.offset===finalWindow(c);
@@ -101,7 +101,7 @@ function ActionForm({c,role,today,send,busy,permissions}:{c:Case;role:Role|"obse
       <label>مرجع دليل القياس المستقل<input name="source" maxLength={250} required/></label>
     </div>}
     {(edit||assign||record||measure||retry)&&<Button disabled={busy}>
-      {edit?decision==="approve"?"اعتمد الخطة":decision==="change"?"احفظ الخطة المعدلة":decision==="request-opinion"?"أرسل سؤال المالك":"سجّل الرفض":assign?"كلّف الفريق":record?"سجّل دليل التنفيذ":measure?"سجّل قياس الأثر":"اعتمد دورة تصحيح"}
+      {edit?decision==="approve"?"اعتمد الخطة":decision==="change"?"احفظ الخطة المعدلة":decision==="request-opinion"?"أرسل سؤال المالك":"سجّل الرفض":assign?c.stage==="assigned"?"أعد تكليف الفريق":"كلّف الفريق":record?"سجّل دليل التنفيذ":measure?"سجّل قياس الأثر":"اعتمد دورة تصحيح"}
     </Button>}
     {allowStop&&<button type="submit" data-action="stop" formNoValidate className="cc-btn cc-btn-secondary" disabled={busy}>أوقف العرض مع مبرر</button>}
   </form>;

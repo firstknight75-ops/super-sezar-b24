@@ -11,13 +11,13 @@ function unavailable(error:unknown){
 }
 
 export async function GET(request:Request){
-  try{requirePrincipal(request);return respond({runs:await listImportRuns()});}
+  try{requirePrincipal(request,"sources_admin");return respond({runs:await listImportRuns()});}
   catch(error){return unavailable(error);}
 }
 
 export async function POST(request:Request){
   try{
-    const user=requirePrincipal(request);
+    const user=requirePrincipal(request,"sources_admin");
     const input=importRunInput.safeParse(await bodyOf(request));
     if(!input.success)return respond({error:"راجع حقول نتيجة الاستيراد."},422);
     return respond({run:await createImportRun(input.data,user.id)});

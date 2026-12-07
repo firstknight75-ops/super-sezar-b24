@@ -14,7 +14,7 @@ export type Topic = "sales"|"stock"|"coverage"|"cash"|"offer";
 export const topics: Record<Topic,string> = {sales:"المبيعات",stock:"المخزون",coverage:"التغطية",cash:"التحصيل",offer:"العروض"};
 export type Task = {role:Role; action:string; owner:string;ownerId?:string; due:string; proof?:string; completedAt?:string};
 export type OverdueNotice = {id:string; caseId:string; taskSeq:number; role:Role; owner:string; action:string; due:string;
-  daysLate:number; level:1|2|3; createdAt:string; escalatedAt?:string; title:string};
+  daysLate:number; level:1|2|3; createdAt:string; escalatedAt?:string; recipientIds?:string[]; title:string};
 export type Proof = {label:string; metric:string; effect:number; source:string; basis:"documented"|"indicator"};
 export type Measure = {offset:number; actual:number; source:string; at:string; evidencePeriod?:{status:"documented";start:string;end:string;timezone:"Asia/Baghdad"}|{status:"missing-period"}};
 export type Event = {action:string; actor:string; at:string; note:string};

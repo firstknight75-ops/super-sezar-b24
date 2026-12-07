@@ -10,6 +10,7 @@ import {caseLabForecast,dateInBaghdad,daysFrom,schedule, karradaCaseId, type Cas
 import {linkedKarrada, seed} from "./seed";
 import {schema, columns} from "./schema";
 import {overdueNotices, sweepOverdue} from "./overdue";
+import {accountList} from "@/lib/access/server";
 
 type Table = keyof typeof columns;
 const children = {tasks:"case_tasks", proofs:"case_proofs", measures:"case_measures", offer:"offers", legacy:"case_legacy", log:"decision_log"} as const;
@@ -275,6 +276,12 @@ export function db(){
         UNIQUE(case_id, task_seq)
       );
       CREATE INDEX IF NOT EXISTS task_notifications_open ON task_notifications(case_id, task_seq) WHERE resolved_at IS NULL;
+      CREATE TABLE IF NOT EXISTS notification_recipients(
+        notification_id TEXT NOT NULL REFERENCES task_notifications(id),
+        account_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        PRIMARY KEY(notification_id, account_id, kind)
+      );
       CREATE TABLE IF NOT EXISTS observation_revisions(
         topic TEXT NOT NULL, subject TEXT NOT NULL, date TEXT NOT NULL, version INTEGER NOT NULL,
         baseline REAL NOT NULL, actual REAL NOT NULL, source TEXT NOT NULL, fingerprint TEXT NOT NULL,
@@ -304,6 +311,7 @@ export function db(){
 
     `);
     if(!d.prepare("PRAGMA table_info(case_tasks)").all().some(x=>x.name==="ownerId"))d.exec("ALTER TABLE case_tasks ADD COLUMN ownerId TEXT");
+    if(!d.prepare("PRAGMA table_info(task_notifications)").all().some(x=>x.name==="assignee_id"))d.exec("ALTER TABLE task_notifications ADD COLUMN assignee_id TEXT");
     if(!d.prepare("PRAGMA table_info(scenario_runs)").all().some(x=>x.name==="input_fingerprint"))d.exec("ALTER TABLE scenario_runs ADD COLUMN input_fingerprint TEXT");
     if(!d.prepare("PRAGMA table_info(scenario_runs)").all().some(x=>x.name==="origin"))d.exec("ALTER TABLE scenario_runs ADD COLUMN origin TEXT");
     if(String(d.prepare("SELECT sql FROM sqlite_master WHERE type='index' AND name='scenario_runs_input'").get()?.sql??"").includes("WHERE"))d.exec("DROP INDEX scenario_runs_input");
@@ -346,7 +354,8 @@ function current(d:DatabaseSync,state:State){
 export function readState(){
   const d=db();d.exec("BEGIN IMMEDIATE");
   try{// كل قراءة تُشغّل كنس المتأخرات؛ مفتاح (case_id, task_seq) يمنع أي تكرار.
-    sweepOverdue(d,dateInBaghdad());const result=current(d,load(d));d.exec("COMMIT");return result;}catch(e){d.exec("ROLLBACK");throw e;}
+    sweepOverdue(d,dateInBaghdad(),new Date().toISOString(),accountList().users);
+    const result=current(d,load(d));d.exec("COMMIT");return result;}catch(e){d.exec("ROLLBACK");throw e;}
 }
 export function transact(command:Record<string,unknown>){
   const d=db();d.exec("BEGIN IMMEDIATE");

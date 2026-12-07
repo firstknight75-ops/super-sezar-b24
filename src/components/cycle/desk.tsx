@@ -43,7 +43,7 @@ function pending(c:Case,u:AppUser,today:string){
 function OverdueNotices({notices}:{notices:OverdueNotice[]}){
   const labels={1:"تنبيه",2:"تصعيد أول",3:"تصعيد نهائي"} as const;
   return <Panel title={`إشعارات المهام المتأخرة · ${notices.length}`}>
-    <p className="cc-muted cc-pad">تنبيه بعد تجاوز الموعد، ويُصعَّد بعد ٣ أيام ثم ٧ أيام. يُسجَّل كل تصعيد مرة واحدة في سجل القضية.</p>
+    <p className="cc-muted cc-pad">تصل للمكلّف، ويُضاف صاحب التصعيد عند تجاوز ٣ أيام ثم ٧ أيام. يُسجَّل كل تصعيد مرة واحدة في سجل القضية.</p>
     {notices.map(n=><article className="desk-row" key={n.id}><div><Link href={"/cases/"+encodeURIComponent(n.caseId)}>{n.action}</Link><small>{n.owner} · {n.title} · الموعد {n.due}</small></div><div className="cc-row-actions"><Badge tone={n.level>1?"red":"amber"}>{labels[n.level]} · {n.daysLate} يوم</Badge></div></article>)}
   </Panel>;
 }

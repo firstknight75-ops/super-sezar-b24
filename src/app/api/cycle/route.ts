@@ -22,7 +22,9 @@ function visible(user: AppUser, state: ReturnType<typeof readState>) {
   return {
     ...state,
     cases,
-    notifications:(state.notifications??[]).filter(notice=>readable.has(notice.caseId)),
+    // Each notice reaches only its assignee, plus the escalation owner once escalated.
+    notifications:(state.notifications??[]).filter(notice=>readable.has(notice.caseId)&&(notice.recipientIds??[]).includes(user.id))
+      .map(notice=>{const visible={...notice};delete visible.recipientIds;return visible;}),
     visits: allowed(user, "reps") ? state.visits.filter(v=>!user.cities?.length||user.cities.includes(v.city)) : [],
   };
 }
