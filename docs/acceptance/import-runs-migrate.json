@@ -1,0 +1,28 @@
+{
+  "ok": true,
+  "at": "2026-12-07T03:26:02.676Z",
+  "target": "/tmp/migrate-evidence/decision-cycle.sqlite",
+  "mode": "apply",
+  "source": {
+    "rows": 80,
+    "digest": "578b1bc4dfc5107b594603b5dfdbaf23acac3d548dbe99c88bc83244ba6bae52",
+    "createdAtRange": {
+      "first": "2026-12-07T03:22:20.068Z",
+      "last": "2026-12-07T03:25:20.691Z"
+    },
+    "verdicts": {
+      "accepted": 80,
+      "rejected": 0,
+      "held": 0
+    },
+    "totalRows": 80,
+    "totalValid": 80,
+    "totalRejected": 0
+  },
+  "conflicts": [],
+  "inserted": 80,
+  "identical": 0,
+  "pending": 80,
+  "targetRowsBefore": 0,
+  "targetRowsAfter": 80
+}

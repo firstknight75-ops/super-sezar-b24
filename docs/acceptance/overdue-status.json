@@ -1,0 +1,26 @@
+{
+  "at": "2026-12-07T03:22:08.264Z",
+  "ok": true,
+  "httpStatus": 200,
+  "created": 0,
+  "escalated": 0,
+  "error": null,
+  "lastSuccessAt": "2026-12-07T03:22:08.264Z",
+  "consecutiveFailures": 0,
+  "runs": [
+    {
+      "at": "2026-12-07T03:22:06.157Z",
+      "ok": true,
+      "httpStatus": 200,
+      "created": 0,
+      "escalated": 0
+    },
+    {
+      "at": "2026-12-07T03:22:08.264Z",
+      "ok": true,
+      "httpStatus": 200,
+      "created": 0,
+      "escalated": 0
+    }
+  ]
+}

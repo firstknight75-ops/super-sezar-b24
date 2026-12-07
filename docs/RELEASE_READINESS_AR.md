@@ -1,6 +1,8 @@
 # جاهزية الإطلاق التجاري — SUPER SEZAR B24
 
-آخر تحديث: 2026-12-07 · الفرع `release-baseline-0372` · خط الأساس `0372b8d` مدمجًا مع `main` عند `8783775`.
+آخر تحديث: 2026-12-07 · الفرع `fix/report-19a18e1` فوق `19a18e1` · خط الأساس `0372b8d` مدمجًا مع `main` عند `8783775`.
+
+> دفعة إغلاق تقرير `19a18e1` في آخر الملف: جدولة المتأخرات بوحدات systemd ومراقبة آخر تشغيل، ونقل سجل الاستيراد إلى زوج SQLite الحيّ، واختبار مسار المخزون كاملًا، وأداة تمرين استعادة، وتحليل فروقات الشهر بالفرع/الصنف مع المرتجعات، وقياس حمل مختلط عبر HTTPS، ومعايرة توقعات المختبر وتغطية المصادر. ما يبقى ميدانيًا مذكور صريحًا هناك.
 
 ## خط الأساس والدمج
 
@@ -76,7 +78,7 @@
 |---|---|---|---|---|
 | مصفوفة الأدوار في الواجهة والخادم | `canGrantPermissions`, `mayRevoke` | `tests/access.test.mjs`, `tests/access-browser.py` | آلي (متصفح عبر CI) | نجاح خادم |
 | زر الاستعادة للمالك فقط عند النقص | `missingBaseline` + 403 في الخادم | `tests/access.test.mjs` + `tests/access-browser.py` | آلي | غياب الزر عند الاكتمال، ظهوره عند السحب، اختفاؤه بعد الاستعادة، وغيابه لـ`omar.sales`، و403 لغير المالك |
-| سجل تمارين الاستيراد على الخادم | `sources_admin` + قيد وضع العرض | `tests/access.test.mjs`, `tests/import-runs-mode.test.mjs` | آلي | 401/403 للغير، 409 في demo، 422 في live |
+| سجل تمارين الاستيراد على الخادم | `sources_admin` + قيد وضع العرض + تخزين SQLite | `tests/access.test.mjs`, `tests/import-runs-mode.test.mjs` | آلي | 401/403 للغير، 409 في demo، 422 لمدخل غير صالح، 200 وقراءة الصف لمدخل صالح في live |
 | نطاق الفروع والتفويض | RAID | `tests/raid.test.mjs` | آلي | نجاح |
 
 ### 6. الهوية البصرية (5٪)
@@ -123,8 +125,8 @@
 | نسخ/استعادة متسقة أثناء التشغيل | قفل الاثنتين + فحص مراجع مشتركة (`case_tasks.ownerId`, `decision_log.actor_id`, `task_notifications.assignee_id`, `notification_recipients.account_id`) | `tests/backup-restore.test.mjs`, `tests/backup-online.test.mjs` | آلي | `consistency=paired-writer-lock` |
 | استعادة المجموعة وفتح قضية معتمدة ودليلها | نسخ ثم استعادة ثم تشغيل التطبيق | `tests/backup-online.test.mjs`, `tests/commercial-release.test.mjs` | آلي | القضية `approved` بعد الاستعادة مع دليلها، و`caseImpact` بعد استعادة المجموعة الكاملة |
 | مسار التحصيل وحزمة التمويل حتى الأثر الموثق | قضية `cash` تُغلق بقياس، وحزمة معتمدة تُربط بأثر 400 ونسخة 0.6 | `tests/commercial-release.test.mjs` | آلي (بيانات اختبار) | `stage=closed` + `caseImpact[0].reference=AR-FINAL` |
-| مسار المخزون حتى الإغلاق | لا اختبار مخصص لقضية `stock` | — | مفتوح | يحتاج بيانات مخزون شركة؛ `journey` يتحقق منه عند توفره |
-| مطابقة شهر مالي وحمل على حجم الشركة | `production-acceptance` | `scripts/production-acceptance.mjs` | ميداني | yلزم مضيف HTTPS وملف مطابقة وحمل |
+| مسار المخزون حتى الإغلاق | اختبار كامل: رصد ← اعتماد ← تكليف ← إثبات ← قياس ← إغلاق ← إعادة تشغيل | `tests/stock-journey.test.mjs` | آلي (بيانات اختبار) | القضية `closed` بعد إعادة التشغيل بدليل موثق |
+| مطابقة شهر مالي وحمل على حجم الشركة | `production-acceptance` مع صفوف ومرتجعات ونواقص و`load --mix` | `scripts/production-acceptance.mjs` | ميداني (الأداة جاهزة) | يلزم مضيف HTTPS وملف مطابقة موقّع وحمل بحجم الشركة |
 | HTTPS وبيئة القبول | لا بيئة | `production-acceptance health` | ميداني | يرفض HTTP بلا `--allow-http` |
 
 ## إعادة التقييم المرجّح
@@ -171,9 +173,100 @@
 ## تشغيل ما أُضيف
 
 ```bash
-SEZAR_PYTHON=$PWD/.venv/bin/python npm test            # 35 + 1 اختبارًا
+SEZAR_PYTHON=$PWD/.venv/bin/python npm test            # 38 + 1 اختبارًا
 node --test tests/overdue-sweep.test.mjs               # المجدول وحده
 node --test tests/import-runs-mode.test.mjs            # demo مقابل live
+node --test tests/overdue-scheduler.test.mjs           # سجل النجاح والفشل والتقادم
+node --test tests/stock-journey.test.mjs               # المخزون حتى الإغلاق وإعادة التشغيل
 # التشغيل المجدول (نفس منطق منع التكرار):
 curl -fsS -H "Authorization: Bearer $SEZAR_OVERDUE_TOKEN" https://host/api/overdue
 ```
+
+## دفعة إغلاق تقرير `19a18e1`
+
+نُفِّذت هذه الدفعة على `fix/report-19a18e1` فوق `19a18e1`، والبيئة المحلية بلا systemd (`systemctl` غير موجود)، لذلك ما يخصّ تفعيل المؤقت على المضيف يبقى خطوة نشر موثقة لا ادعاءً منفذًا هنا.
+
+| الأولوية | الحالة بعد الدفعة | ما أُضيف | الدليل المحلي | ما يبقى ميدانيًا |
+|---|---|---|---|---|
+| 1. مجدول التأخر | **قابل للتفعيل ومُثبت بالمحاكاة** | `deploy/sezar-overdue.service.in` و`.timer` (كل ١٥ دقيقة، `Persistent=true`) و`install-overdue-units.sh`، و`scripts/overdue-sweep.mjs` يسجّل آخر نجاح والفشل وعدد المرات وسجل آخر ٢٠ تشغيلًا | رُكّبت الوحدات في `DESTDIR` وظهر `ExecStart` و`OnCalendar` و`EnvironmentFile` بصلاحية `600`؛ وشُغّل الوسيط ٣ مرات فسجّل `ok=true` و`lastSuccessAt` متجددًا؛ `--status` يفشل عند فشل آخر تشغيل أو تقادم النجاح | تثبيت الوحدة على مضيف القبول، وتأكيد `systemctl list-timers`، وترك المهمة متأخرة يومين لرؤية التصعيد في الإنتاج |
+| 2. عقد سجل الاستيراد | **محسوم ومُختبر** | السجل انتقل إلى زوج SQLite الحيّ (`import_runs` في `decision-cycle.sqlite`) بدل Postgres، فصار يُنسخ ويُستعاد مع القضايا؛ `demo` قراءة فقط `409`، و`live` يكتب بمدخل صالح `200` | `tests/import-runs-mode.test.mjs`: 401 بلا جلسة، 403 لغير `sources_admin`، 409 في demo بمدخل صالح، 422 في live لمدخل غير صالح، 200 وقراءة الصف في live | لا شيء؛ أُزيل اعتماد `DATABASE_URL` و`pg` من المشروع |
+| 3. شهر مالي حقيقي | **الأداة مكتملة، الاعتماد ميداني** | `month` يقارن الآن حقولًا موقعة وصفوف فرع/صنف مع `revenue` و`returns` و`returnedUnits` و`expense`، و`missing.count`/`missing.rows`؛ و`/api/plan-kpis` يعيد `returnLines` و`returnUnits` و`returnRevenue` و`incompleteRows` | فحص على بيانات محلية أثبت كشف الفرق؛ القالب `deploy/finance-month.example.json` | صدّر شهرًا مكتملًا من المالية بالمرتجعات والمصروفات والصفوف الناقصة ووقّع ملف المطابقة |
+| 4. مسار المخزون الكامل | **مُثبت آليًا** | `tests/stock-journey.test.mjs`: رصد مخزون ← اعتماد ← تكليف (مبيعات + عمليات) ← إثباتان ← قياس بفترة موثقة ← إغلاق، ثم إعادة تشغيل الخادم والتحقق من السجل والأدلة | القضية تعود `closed` بعد إعادة التشغيل، والأدلة `documented`، وسجل القرار يحتفظ بالاعتماد والتكليف والإثبات والقياس والإغلاق | تمرير قضية مخزون شركة فعلية في القبول |
+| 5. أداء الإنتاج | **القياس المختلط جاهز؛ الحجم ميداني** | `load --mix` يخلط قراءة السجل وكتابة سجل الاستيراد وحساب نواة القرار، مع `--import-cookie-file` وفاصل تلقائي ٢.٦ث بين قرارات الحساب (حد ٣٠/دقيقة) | عبر HTTPS محلي: 120 طلبًا/12 متزامنًا، 0 أخطاء؛ cycle p95 73.3ms، import p95 153.1ms، decision p95 1606.1ms، الإجمالي p95 1527.3ms | إعادة القياس على مضيف القبول بقاعدة بحجم الشركة (قضايا/فواتير/مستخدمون) |
+| 6. النسخ والاستعادة | **تمرين قابل للتشغيل ومُثبت على مجموعة مليئة** | `scripts/restore-drill.mjs`: نسخ متسق أثناء الخدمة ← تحقق ← استعادة ← تشغيل الخادم على الزوج المستعاد ← دخول ← مقارنة الحسابات والصلاحيات والمدن والقضايا بالأدلة وسجل القرار والاعتمادات وحصص التمويل والإشعارات | PASS على زوج فيه قضية مخزون مغلقة: حساب 5، مديران فعّالان، بصمة صلاحيات مطابقة، قضية `closed`، بصمة أدلة مطابقة، 6 أنواع أحداث قرار، بصمة اعتمادات مطابقة، ودخول ناجح | تشغيل النسخ المجدول على مضيف القبول ثم تمرين الاستعادة هناك بعيدًا عن قاعدة الخدمة |
+| 7. تغذية الرصد ومعايرة المختبر | **التقرير والمعايرة مُضافان** | `evaluate-decisions.mjs` يحسب `forecastAccuracy` (الحالات المرتبطة، الانحياز، MAE، MAPE، نسبة الوقوع داخل النطاق) و`sourceCoverage`/`intakeCoverage` لمسار المصدر إلى الكشف والقضية؛ وإعادة الاحتساب عند التصحيح مُختبرة سابقًا | `tests/forecast-calibration.test.mjs` يثبت الحساب على لقطة: انحياز ‎-75، MAE 125، MAPE 38.89٪، داخل النطاق 50٪ | تشغيل التقرير على تاريخ الشركة بعد ربط كل مصدر مطلوب بقضيته/مؤشره، ومقارنة التوقعات بنتائج تاريخية مستقلة |
+
+### ما تغيّر في الكود لهذه الدفعة
+
+- `src/lib/dcb/import-runs.ts` و`src/lib/cycle/repository.ts`: جدول `import_runs` وفهارسه داخل SQLite، وقراءة/كتابة متزامنة مع بقية السجل. حُذف `db/migrations/001_import_runs.sql` و`scripts/db-migrate.mjs` وأُزيلت حزمة `pg`.
+- `scripts/overdue-sweep.mjs` + `deploy/*overdue*`: الوحدة والمؤقت والوسيط وسجل الحالة.
+- `scripts/production-acceptance.mjs`: `month` يحلل الصفوف والمرتجعات والنواقص، و`load --mix` يقيس العمليات الثلاث.
+- `src/lib/cycle/monthly-kpis.ts`: مرتجعات ونواقص مفصلة في `reconciliation`.
+- `scripts/evaluate-decisions.mjs`: معايرة التوقعات وتغطية المصادر.
+- `scripts/restore-drill.mjs` و`deploy/finance-month.example.json`.
+- اختبارات جديدة: `stock-journey`، `overdue-scheduler`، `forecast-calibration`، وتوسيع `import-runs-mode`.
+
+### البوابات المفتوحة بعد الدفعة
+
+1. **تفعيل المجدول على المضيف**: `install-overdue-units.sh` ثم `systemctl enable --now sezar-overdue.timer`؛ الدليل `systemctl list-timers` و`overdue-sweep.mjs --status` بعد تشغيل حقيقي.
+2. **شهر مالي حقيقي**: ملف مالية موقّع بالصفوف والمرتجعات والنواقص، ثم `acceptance month`.
+3. **حمل بحجم الشركة**: قاعدة تشغيل مماثلة، ثم `acceptance load --mix` عبر HTTPS.
+4. **تشغيل النسخ المجدول وتمرين الاستعادة على بيئة القبول**: `restore-drill.mjs` هناك، مع محضر.
+5. **معايرة تاريخ الشركة**: `evaluate-decisions.mjs` على لقطة إنتاجية بعد ربط المصادر، ومقارنة مستقلة.
+6. **توقيع اللقطات وقرار التباين** كما في القسم السابق.
+
+## مصفوفة إغلاق طلب الإطلاق التجاري (الترحيل، الأصل، المجدول، القبول)
+
+نُفِّذت هذه الدفعة على `fix/report-19a18e1` فوق `19a18e1`. **لم تُعلن الجاهزية التجارية للباك إند**، لأن ثلاث بوابات تحتاج بيئة الشركة: شهر مالي موقّع، حمل على قاعدة بحجم الشركة عبر مضيف القبول، وتفعيل مؤقت المتأخرات على المضيف نفسه. كل ما يمكن إثباته آليًا في المستودع أُثبت أدناه.
+
+الرموز: **آلي** = يثبته اختبار أو أداة في المستودع · **ميداني** = يحتاج بيانات/مضيف الشركة · **معلّق** = لم يُنفَّذ.
+
+| # | البند | التغيير | الاختبار | النتيجة | الدليل | الحالة |
+|---|---|---|---|---|---|---|
+| 1 | ترحيل سجل الاستيراد من Postgres إلى SQLite | `scripts/import-runs-migrate.mjs`: يقرأ JSON/NDJSON/CSV أو Postgres مباشرة (`--source-url` مع `pg` للتشغيل فقط)، يتحقق من عقد `importRunInput` نفسه، يطبّع `timestamptz`، ويكتب بمفتاح `id` وحده: الصف المطابق يُعدّ `identical`، والصف المختلف يوقف الترحيل بدل طمسه. `--dry-run` و`--verify` وتقرير JSON | `tests/import-runs-migrate.test.mjs` — 6 اختبارات: إعادة التشغيل، التعارض، المدخل غير الصالح، المعاينة، CSV، والنسخ/الاستعادة | أُخذ تصدير حقيقي **80 صفًا** من القاعدة الحيّة إلى نسخة معزولة فارغة: الترحيل الأول `80 → 80`، والثاني `migrated 0 row(s); 80 already identical`، و`--verify` = `PASS verified 80 import-run row(s)`؛ وبعد `commercial-backup backup|verify|restore` بقيت الصفوف والمعرّفات والتواريخ متطابقة | `docs/acceptance/import-runs-migrate.json` · `docs/acceptance/restore-drill.txt` | **آلي**. التحقق على بيانات Postgres القديمة نفسها **معلّق**: لا `DATABASE_URL` ولا مضيف مصرّح في هذه البيئة، والأداة جاهزة للتشغيل عليه |
+| 2 | عقد المسار demo/live | السجل داخل زوج SQLite الحيّ (`import_runs` في `decision-cycle.sqlite`) بدل Postgres؛ القراءة للحساب المخوّل في الوضعين، والكتابة تُرفض `409` في demo قبل لمس صف، وتُقبل `200` في live | `tests/import-runs-mode.test.mjs` | 401 بلا جلسة، 403 لغير `sources_admin`، 409 في demo بمدخل صالح مع بقاء السجل فارغًا، 422 في live لمدخل غير صالح، 200 وقراءة الصف بعد الكتابة؛ والتمرين يثبت بقاء السجل بعد نسخ/استعادة | `docs/acceptance/tests.txt` | **آلي** |
+| 3 | مراجعة `sameOrigin()` | يقبل الطلب الذي يعلن المتصفح نفسه `same-origin` حتى لو أعاد الوكيل كتابة `Host` إلى عنوان داخلي (نفق المعاينة)، ويرفض `cross-site` و`Origin` غير المطابق و`null` و`same-site`؛ ولا يقرأ أي متغير بيئة، فإعداد `SEZAR_DEV_ORIGIN` (المستخدم لأصول التطوير فقط) لا يوسّع الثقة في الإنتاج | `tests/same-origin.test.mjs` | 200 لطلب صحيح عبر وكيل يعيد كتابة `Host`، و200 لطلب عادي، و403 لكل من `cross-site` و`Origin` أجنبي و`null` و`same-site`؛ وسجل الطلبات المرفوضة لم يُكتب فيه صف | `docs/acceptance/tests.txt` | **آلي** (ونتجية CI في آخر القسم) |
+| 4 | تشغيل مجدول المتأخرات | وحدات systemd (`sezar-overdue.service.in`/`.timer` كل ١٥ دقيقة) ووسيط `scripts/overdue-sweep.mjs` يسجّل آخر نجاح/فشل وعدد المرات وسجل آخر ٢٠ تشغيلًا و`--status` يفشل عند الفشل أو التقادم | `tests/overdue-scheduler.test.mjs` + تشغيلان متتاليان الآن على الخادم الحيّ | تشغيلان متتاليان `ok=true` و`lastSuccessAt` متجدد، و`--status` رمز 0 بلا تقادم؛ والتاريخ محفوظ | `docs/acceptance/overdue-status.json` | **آلي/محاكى**. تفعيل المؤقت على مضيف القبول ورؤية تصعيد اليومين ورسالة الإغلاق عند الإكمال **ميداني معلّق** (لا systemd هنا) |
+| 5 | قبول HTTPS وحمل مختلط | `load --mix` يخلط `/api/cycle` و`/api/import-runs` و`/api/decision-core` (بفاصل ٢.٦ث لحد ٣٠/دقيقة) ويطبع p50/p95 لكل مسار ومعدل الخطأ | `production-acceptance.mjs health` و`load --mix` عبر HTTPS محلي (شهادة ذاتية) على وضع live | `PASS health ready · mode=live`؛ ثم 120 طلبًا/12 متزامنًا: **0 أخطاء**، p50 11ms، p95 1322.6ms، cycle p95 68.8ms، decision p95 1726.8ms، import p95 73ms، 102.6ث. التشغيل الأول بحساب `sources_admin` أعاد 40×403 على `/api/cycle` فأُعيد بحساب المالك — دليل على فصل الصلاحيات. الحدود المتفق عليها `--max-p95 5000` | `docs/acceptance/load-mixed.txt` | **آلي محليًا**. حمل بقاعدة بحجم الشركة على مضيف القبول **ميداني معلّق** |
+| 6 | النسخ الاحتياطي والاستعادة | نسخ متسق أثناء الخدمة (قفل الكاتبين) ثم تحقق ثم استعادة في مجلد منفصل ثم تشغيل الخادم عليه؛ ويقارن الآن أيضًا عدد سجل الاستيراد وبصمته | `restore-drill.mjs` على مجموعة فيها قضية مخزون مغلقة + 80 سجل استيراد | `pass:true`، دخول `verified`، قضية مقروءة واحدة، 5 حسابات، مديران فعّالان، بصمة صلاحيات ومدن وأدلة وسجل قرار (6 أنواع أحداث) واعتمادات مطابقة، و80 سجل استيراد ببصمة مطابقة | `docs/acceptance/restore-drill.txt` | **آلي على مجموعة القبول المحلية**. تشغيل النسخ المجدول على مضيف الشركة **ميداني معلّق** |
+| 7 | مطابقة شهر مالي | `month` يقارن حقولًا موقّعة وصفوف فرع/صنف مع `revenue` و`returns` و`returnedUnits` و`expense` و`units` والقيم المستهدفة، و`missing.count`/`missing.rows`؛ و`/api/plan-kpis` يعيد `returnLines` و`returnUnits` و`returnRevenue` و`incompleteRows`؛ والقالب `deploy/finance-month.example.json` | فحص محلي أثبت كشف الفرق، والاختبارات تغطي المرتجعات والنواقص | الأداة ترفض أي اختلاف وتسمّي الحقل/الصف؛ لا تصدير مالية موقّع في هذه البيئة | `deploy/finance-month.example.json` · `docs/RELEASE_READINESS_AR.md` (قبول محلي) | **ميداني معلّق** — يلزم ملف المالية الموقّع للشهر المكتمل |
+| 8 | خريطة المصادر والأثر | الجدول أدناه يوثّق كل مصدر إلى ما يغذيه؛ `evaluate-decisions.mjs` يطبع تغطية الاكتشافات حسب الموضوع وتغطية الاستيراد حسب المجموعة، ويعيد الاحتساب عند تصحيح الرصد (اختبار 160→150 بإصدار 2) | `tests/commercial-release.test.mjs` + `evaluate-decisions` | التصحيح المتأخر يُنشئ إصدارًا ويُعيد الاحتساب ويبقى مرتبطًا بالأصل؛ التغطية تُقاس على بيانات الاختبار | `src/lib/cycle/monthly-kpis.ts` · `tests/commercial-release.test.mjs` | **آلي جزئيًا**. ربط كل مصدر بتاريخ الشركة **ميداني معلّق** |
+| 9 | معايرة توقعات المختبر | `forecastAccuracy`: الحالات المرتبطة، الانحياز، MAE، MAPE، ونسبة الوقوع داخل النطاق، ولكل صف | `tests/forecast-calibration.test.mjs` | على لقطة مستقلة: انحياز ‎-75، MAE 125، MAPE 38.89٪، داخل النطاق 50٪ (عينة 2) | `docs/acceptance/tests.txt` | **آلي للحساب**. تشغيله على تاريخ الشركة **ميداني معلّق** (العينة الحقيقية والمقارنة المستقلة) |
+
+### خريطة المصادر المطلوبة إلى ما تغذّيه
+
+| المصدر (`intake_register` أو مسار الرصد) | ما يغذّيه | الاختبار/الأداة |
+|---|---|---|
+| `branches` | نطاق المدن والصلاحيات وربط الصفوف بالفروع | `tests/access.test.mjs`, `monthlyKpis` |
+| `salesTargets` و`budgets` | المستهدف والميزانية لكل فرع/صنف، وصفوف النقص `incompleteRows` | `monthly-kpis` + `production-acceptance month` |
+| `invoices` (والمرتجعات كسطور سالبة) | `units` و`revenue` و`returns` و`returnedUnits` والمطابقة؛ وتغذية كشف التحصيل عند الربط بالرصد | `monthly-kpis`, `tests/commercial-release.test.mjs` |
+| `expenses` | `expense` وانحراف الميزانية | `monthly-kpis` |
+| `supplierDeliveries` | معيار المورد: في الموعد وبالكمية المقبولة | `monthly-kpis.suppliers` |
+| رصد موضوع `stock` | كشف المخزون ← قضية مخزون ← تكليف وإثباتات وقياس وإغلاق | `tests/stock-journey.test.mjs` |
+| رصد موضوع `cash` | كشف التحصيل ← قضية تحصيل ← قياس مستقل ← حزمة تمويل مرتبطة بالأثر | `tests/commercial-release.test.mjs` |
+| سيناريوهات `decision-core` | توقعات المختبر ونطاقات الأثر، ثم معايرتها مقابل القياس | `evaluate-decisions.mjs`, `tests/forecast-calibration.test.mjs` |
+
+### أوامر الإثبات
+
+```bash
+SEZAR_PYTHON=$PWD/.venv/bin/python npm test        # 45 + 1، بلا فشل
+npm run build && npm run lint && npx tsc --noEmit  # ناجحة
+node scripts/import-runs-migrate.mjs --source import-runs.json --target /abs/decision-cycle.sqlite --verify
+node scripts/restore-drill.mjs --data /abs/data --work /abs/new --credentials /abs/creds.json
+node scripts/overdue-sweep.mjs && sleep 2 && node scripts/overdue-sweep.mjs && node scripts/overdue-sweep.mjs --status
+NODE_TLS_REJECT_UNAUTHORIZED=0 node scripts/production-acceptance.mjs load --base https://127.0.0.1:3443   --cookie-file gm.txt --import-cookie-file admin.txt --requests 120 --concurrency 12 --mix --max-p95 5000
+```
+
+### الالتزام وCI
+
+الالتزام `a98be4e7a124b6fbd6ca87205467655c106fed26` على `fix/report-19a18e1` فوق `19a18e1`، وطلب الدمج [#3](https://github.com/firstknight75-ops/super-sezar-b24/pull/3) إلى `main`. CI (الوظائف الثلاث `build-and-test` و`backup-restore` و`browser`): **ناجحة كلها** على الالتزام نفسه — https://github.com/firstknight75-ops/super-sezar-b24/actions/runs/47742994708 (انتهت 2026-12-07T03:33:52Z، بما فيها فحص المتصفح وزر استعادة الصلاحيات).
+
+### ما يمنع إعلان الجاهزية التجارية
+
+1. تفعيل `sezar-overdue.timer` على مضيف القبول وإثبات تصعيد يومين ووصول الإشعار وإغلاقه عند الإكمال.
+2. تصدير مالية موقّع لشهر مكتمل وتشغيل `acceptance month` عليه.
+3. حمل `load --mix` بقاعدة بحجم الشركة على مضيف HTTPS للقبول، بالحدود المتفق عليها.
+4. تشغيل النسخ المجدول و`restore-drill` على بيئة الشركة بعيدًا عن قاعدة الخدمة.
+5. ربط مصادر الشركة كاملة وتشغيل `evaluate-decisions` عليها بمقارنة مستقلة.
+6. تشغيل `import-runs-migrate` على بيانات Postgres القديمة إن وُجدت، والتحقق منها بـ`--verify`.
+

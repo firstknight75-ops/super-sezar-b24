@@ -1,8 +1,9 @@
-// سجل تمارين الاستيراد — يقرأ ويكتب في Prisma Postgres من كود الخادم فقط.
-// الاتصال من process.env.DATABASE_URL، والقيم تمر كمعاملات استعلام ($1) لا كنص مدمج.
+// سجل تمارين الاستيراد — جزء من سجل التشغيل الحيّ في قاعدة القرار (SQLite)،
+// فيُنسخ ويُستعاد مع القضايا والأدلة، ولا يعتمد على خدمة Postgres خارجية.
+// القراءة متاحة في demo وlive؛ الكتابة في live فقط (تُمنع في المسار قبل هذا الملف).
 import {randomUUID} from "node:crypto";
-import {Pool} from "pg";
 import {z} from "zod";
+import {db} from "@/lib/cycle/repository";
 import type {ImportRun} from "./types";
 
 const check=z.object({
@@ -40,27 +41,26 @@ const columns=`id,template_id AS "templateId",file_name AS "fileName",at,rows,va
   reject_reason AS "rejectReason",checks,integrity_errors AS "integrityErrors",verdict,
   actor,created_at AS "createdAt"`;
 
-const shared=globalThis as unknown as {sezarImportRunsPool?:Pool};
-function pool(){
-  const connectionString=process.env.DATABASE_URL;
-  if(!connectionString)throw new Error("DATABASE_URL is not configured.");
-  shared.sezarImportRunsPool??=new Pool({connectionString,max:4});
-  return shared.sezarImportRunsPool;
+type StoredRun=Omit<ImportRunRecord,"checks"|"integrityErrors"> & {checks:string;integrityErrors:string};
+
+function decode(row:StoredRun):ImportRunRecord {
+  return {...row,checks:JSON.parse(row.checks),integrityErrors:JSON.parse(row.integrityErrors)};
 }
 
-export async function listImportRuns(limit=10){
-  const {rows}=await pool().query<ImportRunRecord>(
-    `SELECT ${columns} FROM import_runs ORDER BY created_at DESC LIMIT $1`,[limit]);
-  return rows;
+export function listImportRuns(limit=10){
+  const rows=db().prepare(`SELECT ${columns} FROM import_runs ORDER BY created_at DESC, id DESC LIMIT ?`)
+    .all(limit) as unknown as StoredRun[];
+  return rows.map(decode);
 }
 
-export async function createImportRun(input:ImportRun,actor:string){
-  const {rows}=await pool().query<ImportRunRecord>(
-    `INSERT INTO import_runs
-      (id,template_id,file_name,at,rows,valid,rejected,reject_reason,checks,integrity_errors,verdict,actor)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-     RETURNING ${columns}`,
-    [randomUUID(),input.templateId,input.fileName,input.at,input.rows,input.valid,input.rejected,
-      input.rejectReason,JSON.stringify(input.checks),JSON.stringify(input.integrityErrors),input.verdict,actor]);
-  return rows[0];
+export function createImportRun(input:ImportRun,actor:string){
+  const id=randomUUID();
+  const createdAt=new Date().toISOString();
+  db().prepare(`INSERT INTO import_runs
+    (id,template_id,file_name,at,rows,valid,rejected,reject_reason,checks,integrity_errors,verdict,actor,created_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(id,input.templateId,input.fileName,input.at,input.rows,input.valid,input.rejected,
+      input.rejectReason,JSON.stringify(input.checks),JSON.stringify(input.integrityErrors),
+      input.verdict,actor,createdAt);
+  return {id,...input,actor,createdAt};
 }

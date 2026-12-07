@@ -20,12 +20,17 @@ export function monthlyKpis(month:string,today:string,cities?:readonly string[])
   const budgets=read("budgets").filter(visible);
   const activeTargets=new Map(targets.filter(r=>r.month===month+"-01").map(r=>[key(r),r]));
   const activeBudgets=new Map(budgets.filter(r=>r.month===month+"-01").map(r=>[key(r),r]));
-  const invoices=new Map<string,{units:number;revenue:number}>();
+  const invoices=new Map<string,{units:number;revenue:number;returnedUnits:number;returns:number}>();
   const actualInvoiced=readActual("invoices").filter(period);
   const actualExpenses=readActual("expenses").filter(period);
   for(const row of actualInvoiced){
-    const id=key(row), total=invoices.get(id)??{units:0,revenue:0};
-    total.units+=row.quantity;total.revenue+=row.revenue;invoices.set(id,total);
+    const id=key(row), total=invoices.get(id)??{units:0,revenue:0,returnedUnits:0,returns:0};
+    total.units+=row.quantity;total.revenue+=row.revenue;
+    // A return is a negative line in the invoices/returns template; the stored
+    // totals keep it net while the reconciliation reports it separately.
+    if(row.quantity<0)total.returnedUnits+=Math.abs(row.quantity);
+    if(row.revenue<0)total.returns+=Math.abs(row.revenue);
+    invoices.set(id,total);
   }
   const expenses=new Map<string,number>();
   for(const row of actualExpenses){
@@ -37,11 +42,13 @@ export function monthlyKpis(month:string,today:string,cities?:readonly string[])
     const target=activeTargets.get(id),budget=activeBudgets.get(id),actual=invoices.get(id);
     return {branch,product,targetUnits:target?.targetUnits??null,targetRevenue:target?.targetRevenue??null,
       budgetExpense:budget?.budgetExpense??null,units:actual?.units??null,revenue:actual?.revenue??null,
+      returnedUnits:actual?.returnedUnits??null,returns:actual?.returns??null,
       expense:expenses.get(id)??null,targetSource:target?.source??null,budgetSource:budget?.source??null};
   });
   const months=[...new Set([month,...targets.map(r=>r.month.slice(0,7)),...budgets.map(r=>r.month.slice(0,7))])].sort().reverse();
-  const incomplete=rows.filter(row=>row.targetUnits===null||row.targetRevenue===null||row.budgetExpense===null||
-    row.revenue===null||row.expense===null).length;
+  const incompleteRows=rows.filter(row=>row.targetUnits===null||row.targetRevenue===null||row.budgetExpense===null||
+    row.revenue===null||row.expense===null).map(row=>({branch:row.branch,product:row.product}));
+  const incomplete=incompleteRows.length;
   const suppliers=new Map<string,{code:string;lines:number;onTimeInFull:number;received:number;rejected:number}>();
   const deliveries=db().prepare(`SELECT data FROM intake_register WHERE dataset='supplierDeliveries'
     AND json_extract(data,'$.received')>=? AND json_extract(data,'$.received')<=?`)
@@ -58,11 +65,15 @@ export function monthlyKpis(month:string,today:string,cities?:readonly string[])
     totals.rejected+=row.rejected;
     suppliers.set(row.vendor,totals);
   }
+  const returnLines=actualInvoiced.filter(row=>row.quantity<0||row.revenue<0);
   return {month,months,today,rows,suppliers:[...suppliers.values()],reconciliation:{
     invoiceLines:actualInvoiced.length,expenseLines:actualExpenses.length,
+    returnLines:returnLines.length,
     sourceUnits:actualInvoiced.reduce((sum,row)=>sum+row.quantity,0),
     sourceRevenue:actualInvoiced.reduce((sum,row)=>sum+row.revenue,0),
     sourceExpense:actualExpenses.reduce((sum,row)=>sum+row.expense,0),
-    incomplete,
+    returnUnits:returnLines.reduce((sum,row)=>sum+Math.abs(row.quantity),0),
+    returnRevenue:returnLines.reduce((sum,row)=>sum+Math.abs(row.revenue),0),
+    incomplete,incompleteRows,
   }};
 }
