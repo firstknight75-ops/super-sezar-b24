@@ -162,7 +162,13 @@ function throttle(user:AppUser,route:string){
 export function sameOrigin(request: Request) {
   if (request.method === "GET" || request.method === "HEAD" || request.method === "OPTIONS") return;
   const message = "افتح سيزار من نفس الموقع لإرسال الطلب.";
-  if (request.headers.get("sec-fetch-site") === "cross-site") throw new AccessError(403, message);
+  const site = request.headers.get("sec-fetch-site");
+  if (site === "cross-site") throw new AccessError(403, message);
+  // Browsers set this header themselves and cannot be made to forge it. A reverse
+  // proxy may rewrite Host to an internal address (the cloud preview tunnel sends
+  // 10.x:3000 while Origin keeps the public host), so the Origin/Host comparison
+  // below cannot settle a request the browser already reports as same-origin.
+  if (site === "same-origin") return;
   const origin = request.headers.get("origin");
   if (!origin) return;
   let originHost = "";

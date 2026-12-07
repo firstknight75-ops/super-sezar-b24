@@ -1,0 +1,104 @@
+
+> nextjs_tailwind_shadcn_ts@0.2.1 test
+> node --test --test-concurrency=2 tests/*.test.mjs && tsx --test tests/error-classification.test.ts
+
+✔ account changes persist, isolate each identity and restrict active sessions (7651.359204ms)
+✔ B24 account migration retains credential, session and exact grants (1015.174735ms)
+✔ a scheduled online backup restores both databases and an approved case with its proof (5735.885508ms)
+✔ a paired backup restores both databases and rejects a tampered copy (571.998942ms)
+✔ case lab compares outcomes reproducibly, blocks contested stock and freezes a selected run (2350.415768ms)
+✔ a case without a recorded period declares the gap and lets its owner record the duration (1711.059532ms)
+✔ commercial mode verifies fiscal data, closes a case, links funded impact and boots a restored database (4457.542857ms)
+✔ operational code does not import dcb at runtime (C8 Phase 1) (17.134634ms)
+✔ transfer is computed, independently verified, and respects weighted shared capacities (6188.540123ms)
+✔ expiry separates horizon arrivals, missing dates and minimum remaining life (1777.303058ms)
+✔ forecast uses history and distinguishes insufficient data (3425.818334ms)
+✔ pricing computes a bounded single-item scenario and rejects improper elasticity (3718.935384ms)
+✔ request boundary rejects unsupported methods and malformed or oversized input (3404.852113ms)
+✔ the initial page requires an account while the worker ships in the build (51.078947ms)
+✔ decisions share a durable case, require four execution proofs and close only after qualifying evidence (3343.015887ms)
+✔ adds the original Karrada case to an existing database and respects the original sales threshold (4099.308606ms)
+✔ live ingestion, distinct duties, verified source documents and immutable audit (4657.167751ms)
+✔ proposed policy rejects a measurement missing its period (3699.11348ms)
+✔ the evaluation reports forecast error against measured outcomes and source coverage (232.655506ms)
+✔ legacy funded impact rows gain share=1 and basis='legacy', and the database rejects invalid attribution (1467.610719ms)
+✔ the migration is re-runnable, verifies, and keeps Postgres timestamps exact (278.045562ms)
+✔ a changed row stops the migration instead of overwriting the record (224.784256ms)
+✔ rows that break the import-run contract are refused before any write (202.086559ms)
+✔ a dry run reports the work without writing (149.921588ms)
+✔ the CSV export path parses quoted jsonb columns (123.1831ms)
+✔ the migrated log survives an online paired backup and restore (525.592889ms)
+✔ the import exercise log reads in both modes and writes a valid run only in live (3026.774552ms)
+✔ import preview, rule-version guard, atomic validation, and durable deduplication (3260.570213ms)
+✔ C3: identity (topic,subjectId,city,zone) keeps branches separate and rejects duplicates (1451.840052ms)
+✔ observation gate: commercial mode rejects cross-location subject reuse (409) (1571.724008ms)
+✔ observation gate: demo mode allows cross-location subject reuse (200) (1569.776535ms)
+✔ overdue notices reach the assignee, move on reassignment, escalate once and resolve on proof (3586.054928ms)
+✔ the scheduled runner records success, failure and stale state (2048.5582ms)
+✔ the scheduled sweep raises and escalates overdue notices without a screen read (2065.95481ms)
+✔ monthly sales and budget baselines match actuals by period, branch and product (1694.583324ms)
+✔ C4: proof separation enforced by default in demo, exempt only via explicit flag (12493.192713ms)
+(node:19880) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///workspace/chats/5bb026e62756261828eb2b01/super-sezar-b24/src/lib/cycle/money.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /workspace/chats/5bb026e62756261828eb2b01/super-sezar-b24/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ decision amounts preserve original IQD integer and safe range rules (0.951068ms)
+✔ opt-in demand policy distinguishes undocumented metrics from a registered daily unit series (2783.463589ms)
+✔ RAID derives ownership, enforces capped delegation and financial separation, and persists its audit (2097.135248ms)
+✔ mutations accept a same-origin browser behind a Host-rewriting proxy and refuse a foreign origin (1213.394429ms)
+✔ scenario source revisions preserve the old result and approval captures its exact provenance (5055.195882ms)
+✔ a stock case closes with measured evidence and survives a restart (3683.220215ms)
+✔ portfolio requires a measurable KR, preserves strategy permissions and optimizes linked work with synergy (1808.673185ms)
+✔ strategy protects edits and computes objective status from key results and existing monthly records (2515.181839ms)
+✔ wide search emits verified checkpoints and final result (2584.185178ms)
+ℹ tests 45
+ℹ suites 0
+ℹ pass 45
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 60539.560454
+{
+  requestId: '884aa36b-4ebe-458e-89bc-87662ee0d613',
+  error: 'رسالة CycleError اختبار.',
+  stack: 'Error: رسالة CycleError اختبار.\n' +
+    '    at TestContext.<anonymous> (/workspace/chats/5bb026e62756261828eb2b01/super-sezar-b24/tests/error-classification.test.ts:11:22)\n' +
+    '    at Test.runInAsyncScope (node:async_hooks:227:14)\n' +
+    '    at Test.run (node:internal/test_runner/test:1402:25)\n' +
+    '    at Test.start (node:internal/test_runner/test:1262:17)\n' +
+    '    at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)'
+}
+{
+  requestId: 'e7d9e555-1a19-41e6-97bc-b20ab1d6dfc2',
+  error: 'سجّل الدخول.',
+  stack: 'Error: سجّل الدخول.\n' +
+    '    at TestContext.<anonymous> (/workspace/chats/5bb026e62756261828eb2b01/super-sezar-b24/tests/error-classification.test.ts:20:22)\n' +
+    '    at async Test.run (node:internal/test_runner/test:1409:7)\n' +
+    '    at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)'
+}
+{
+  requestId: 'd03ffaf9-23bb-47c8-be96-fe6b62eaa53f',
+  error: 'database is locked',
+  stack: 'Error: database is locked\n' +
+    '    at TestContext.<anonymous> (/workspace/chats/5bb026e62756261828eb2b01/super-sezar-b24/tests/error-classification.test.ts:26:22)\n' +
+    '    at async Test.run (node:internal/test_runner/test:1409:7)\n' +
+    '    at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)'
+}
+{
+  requestId: 'a434847f-55e9-4f48-9f72-158759da2286',
+  error: 'intentional programming error',
+  stack: 'Error: intentional programming error\n' +
+    '    at TestContext.<anonymous> (/workspace/chats/5bb026e62756261828eb2b01/super-sezar-b24/tests/error-classification.test.ts:38:22)\n' +
+    '    at async Test.run (node:internal/test_runner/test:1409:7)\n' +
+    '    at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)'
+}
+✔ error classification: CycleError→status, AccessError→status, SQLITE_BUSY→503+retry, unexpected→500+requestId, X-Request-ID everywhere (30.416037ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 200.613815

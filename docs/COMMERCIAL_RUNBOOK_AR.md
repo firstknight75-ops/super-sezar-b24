@@ -2,7 +2,7 @@
 
 ## إعداد الخدمة
 
-استخدم Node.js 22 أو أحدث مع دعم SQLite وPython بحسب دليل التشغيل. أنشئ مجلد بيانات خاصًا بحساب الخدمة، واختر مسارين مطلقين مختلفين لقاعدتي البيانات. ثبّت المتطلبات وابنِ النسخة وشغّلها خلف وكيل HTTPS تابع للشركة.
+استخدم Node.js 22 أو أحدث مع دعم SQLite وPython بحسب دليل التشغيل. أنشئ مجلد بيانات خاصًا بحساب الخدمة، واختر مسارين مطلقين مختلفين لقاعدتي البيانات. ثبّت المتطلبات وابنِ النسخة وشغّلها خلف وكيل HTTPS تابع للشركة. سجل الاستيراد جزء من قاعدة القرار، ولا يحتاج Postgres.
 
 ```sh
 npm ci
@@ -14,7 +14,9 @@ export SEZAR_CYCLE_DB=/srv/sezar/data/decision-cycle.sqlite
 npm start
 ```
 
-يبقى خادم التطبيق على عنوان محلي افتراضيًا. استخدم اسم نطاق وشهادة الشركة في الوكيل. راقب `GET /api/health`: يفصل `database` (فتح القاعدتين) عن `administrator` (وجود حساب إدارة فعّال) عن `mode` (live في الوضع التجاري). يعيد 200 فقط عند اكتمال الثلاثة و503 عند نقص أي منها. راقب زمن الطلبات ومعدل الأخطاء وزمن آخر دفعة استيراد. ملف الحسابات الأولية حساس ويُستخدم للتسليم المحلي. غيّر كلمات المرور الأولية وأمّن الملف وفق إجراءات الشركة قبل فتح الخدمة للمستخدمين.
+يبقى خادم التطبيق على عنوان محلي افتراضيًا. استخدم اسم نطاق وشهادة الشركة في الوكيل.
+
+الوكيل يمرّر الطلبات المتغيرة كما هي: التطبيق يرفض `Sec-Fetch-Site: cross-site` و`Origin` غير المطابق، ويقبل الطلب الذي يعلن المتصفح نفسه `same-origin` حتى لو أعاد الوكيل كتابة `Host` إلى عنوان داخلي. لا تحذف `Sec-Fetch-Site` ولا `Origin` في الوكيل؛ و`SEZAR_DEV_ORIGIN` يخصّ أصول التطوير ولا يوسّع الثقة في الإنتاج. راقب `GET /api/health`: يفصل `database` (فتح القاعدتين) عن `administrator` (وجود حساب إدارة فعّال) عن `mode` (live في الوضع التجاري). يعيد 200 فقط عند اكتمال الثلاثة و503 عند نقص أي منها. راقب زمن الطلبات ومعدل الأخطاء وزمن آخر دفعة استيراد. ملف الحسابات الأولية حساس ويُستخدم للتسليم المحلي. غيّر كلمات المرور الأولية وأمّن الملف وفق إجراءات الشركة قبل فتح الخدمة للمستخدمين.
 
 ## تحميل البيانات وقراءة الأثر
 
@@ -63,26 +65,55 @@ sudo journalctl -u sezar-backup.service -n 20
 ## إشعارات المهام المتأخرة وفحص القبول
 
 - كل قراءة لسجل القرار تفحص المهام المتأخرة وتكتب إشعارًا واحدًا للمكلّف (مفتاح فريد لكل قضية/مهمة)، وتصعيدًا لصاحب `approvals` بعد يومين ثم بعد ٧ أيام. إعادة التشغيل أو القراءات المتوازية لا تُكرر الصف ولا سطر التصعيد، وإكمال المهمة أو إعادة إسنادها يغلق الإشعار. الإشعارات تظهر في «المطلوب مني».
-- التشغيل المجدول لا ينتظر فتح شاشة. ضع مفتاحًا على الخادم ونداء واحدًا في cron:
+- التشغيل المجدول لا ينتظر فتح شاشة. انسخ إعداد الوحدة وثبّتها؛ المؤقت يعمل كل ١٥ دقيقة ويستدرك بعد التوقف:
 
 ```sh
-# /etc/sezar/sezar.env
-SEZAR_OVERDUE_TOKEN=<مفتاح عشوائي طويل>
-
-# crontab — كل ١٥ دقيقة
-*/15 * * * * curl -fsS -H "Authorization: Bearer $SEZAR_OVERDUE_TOKEN" https://host/api/overdue >/dev/null
+cp deploy/sezar-overdue.env.example deploy/sezar-overdue.env
+"${EDITOR:-vi}" deploy/sezar-overdue.env   # الحساب والمسار والرمز وحالة التشغيل
+sudo deploy/install-overdue-units.sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now sezar-overdue.timer
+systemctl list-timers sezar-overdue.timer
+sudo systemctl start sezar-overdue.service        # تشغيل فوري
+node scripts/overdue-sweep.mjs --status           # آخر نجاح/فشل والتقادم
+journalctl -u sezar-overdue.service -n 20
 ```
 
-النداء بلا مفتاح أو بمفتاح خاطئ يُرجع `401`، ولا يُنشئ صفًا. الاستدعاءات المتقاطعة آمنة لأن الكنس idempotent.
-- سجل تمارين الاستيراد للقراءة فقط في `demo` (`409` عند الكتابة)، ويكتب في `live` فقط.
+`SEZAR_OVERDUE_TOKEN` في ملف الإعداد (صلاحية `600`) يجب أن يطابق ما يقرأه التطبيق. الوسيط يكتب `SEZAR_OVERDUE_STATUS` بعد كل تشغيل: `ok`، `lastSuccessAt`، `consecutiveFailures`، وآخر ٢٠ محاولة؛ و`--status` يعيد رمزًا غير صفري إذا فشل آخر تشغيل أو تجاوز آخر نجاح `SEZAR_OVERDUE_MAX_AGE_MINUTES`. النداء بلا مفتاح أو بمفتاح خاطئ يُرجع `401`، ولا يُنشئ صفًا. الاستدعاءات المتقاطعة آمنة لأن الكنس idempotent. يمكن استخدام cron بدلًا من المؤقت بالنداء نفسه.
+- سجل تمارين الاستيراد داخل زوج SQLite الحيّ (`import_runs`)، للقراءة فقط في `demo` (`409` عند الكتابة)، ويكتب في `live` فقط. لا يحتاج `DATABASE_URL` ولا خدمة Postgres، ويُنسخ ويُستعاد مع القضايا.
+
+  إن وُجد سجل قديم في Postgres فانقله مرة واحدة قبل التسليم. صدّره بـ`psql` (يفضّل JSON لأن `jsonb` يبقى كائنًا)، ثم شغّل الأداة على قاعدة القرار، وتحقق بعدها:
+
+  ```sh
+  psql "$LEGACY_DATABASE_URL" -tA -c "select coalesce(json_agg(t), '[]'::json) from import_runs t" > import-runs.json
+  node scripts/import-runs-migrate.mjs --source import-runs.json --target /srv/sezar/data/decision-cycle.sqlite
+  node scripts/import-runs-migrate.mjs --source import-runs.json --target /srv/sezar/data/decision-cycle.sqlite --verify
+  ```
+
+  الأداة آمنة التكرار: المفتاح هو `id`، والصف المطابق يُعدّ `identical` ولا يُكتب ثانية، والصف الذي تغيّر محتواه يوقف الترحيل بدل طمسه. تقبل أيضًا CSV أو NDJSON، أو `--source-url` مباشرة إن ثبّت `pg` لهذه الأداة وحدها (`npm install --no-save pg`). استخدم `--dry-run` للمعاينة، و`--report file.json` لحفظ الحصيلة.
 - النسخ المجدول يمسك قفل كتابة على القاعدتين قبل النسخ ويفحص المراجع المشتركة (`case_tasks.ownerId`, `decision_log.actor_id`, `task_notifications.assignee_id`, `notification_recipients.account_id`)؛ لا يحتاج إيقاف التطبيق.
 - قبل إعلان القبول على المضيف، على أربع خطوات:
 
 ```sh
 node scripts/production-acceptance.mjs health --base https://host --cookie-file session.txt
 node scripts/production-acceptance.mjs load   --base https://host --cookie-file session.txt --requests 400 --concurrency 20 --max-p95 800
+node scripts/production-acceptance.mjs load   --base https://host --cookie-file session.txt --requests 120 --concurrency 12 --mix \
+  --import-cookie-file admin-session.txt --max-p95 5000
 node scripts/production-acceptance.mjs month  --base https://host --cookie-file session.txt --month 2026-11 --expected finance.json
 node scripts/production-acceptance.mjs journey --base https://host --cookie-file session.txt --manifest journey.json
 ```
 
-`health` يفشل على HTTP بلا `--allow-http` أو على قاعدة/إدارة غير جاهزة. `month` يفشل على أي فرق في الحقول الموقّعة. `journey` يفشل إن لم تكن قضيتا المخزون والتحصيل مغلقتين بدليل نهائي موثق أو إن لم تكن حزمة التمويل مربوطة بأثر قضية موثق.
+`health` يفشل على HTTP بلا `--allow-http` أو على قاعدة/إدارة غير جاهزة. `month` يفشل على أي فرق في الحقول أو الصفوف الموقّعة؛ ملف المالية يقبل `fields` و`rows` (فرع/صنف مع `revenue` و`returns` و`returnedUnits` و`expense`) و`missing.count`/`missing.rows`، كما في `deploy/finance-month.example.json`. `load --mix` يخلط القراءة والاستيراد والقرار، ويحتاج `--import-cookie-file` لحساب يملك `sources_admin`؛ القرارات تُباعد ٢.٦ث تلقائيًا احترامًا لحد الحساب. `journey` يفشل إن لم تكن قضيتا المخزون والتحصيل مغلقتين بدليل نهائي موثق أو إن لم تكن حزمة التمويل مربوطة بأثر قضية موثق.
+
+## تمرين الاستعادة
+
+بعد ضبط مساري القاعدتين على مضيف القبول، وقبل الإعلان، شغّل التمرين على مجموعة منفصلة:
+
+```sh
+node scripts/restore-drill.mjs \
+  --data /srv/sezar/data \
+  --work /tmp/sezar-drill-$(date +%Y%m%dT%H%M%S) \
+  --credentials /srv/sezar/accept/drill-credentials.json
+```
+
+`--credentials` ملف خاص بصيغة `{"username":"…","password":"…"}` ولا يُطبع. يأخذ التمرين نسخة متسقة أثناء الخدمة، يتحقق منها، يستعيد الزوج في مجلد جديد، يشغّل الخادم عليه، يتحقق من `/api/health`، يسجّل الدخول ويقرأ سجل القضايا، ثم يقارن الحسابات والمديرين الفعّالين وبصمات الصلاحيات والمدن والقضايا حسب المرحلة والأدلة وأحداث القرار والاعتمادات وحصص التمويل والإشعارات. أي اختلاف يفشل التمرين. راجع `--work/restored` ثم أعد التمرين ربع سنويًا وأبقِ نسخة أسبوعية خارج الخادم.

@@ -282,6 +282,23 @@ export function db(){
         kind TEXT NOT NULL,
         PRIMARY KEY(notification_id, account_id, kind)
       );
+      -- سجل تمارين الاستيراد داخل زوج القواعد الحيّ، ليُنسخ ويُستعاد مع القضايا.
+      CREATE TABLE IF NOT EXISTS import_runs(
+        id TEXT PRIMARY KEY,
+        template_id TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        at TEXT NOT NULL,
+        rows INTEGER NOT NULL CHECK(rows >= 0),
+        valid INTEGER NOT NULL CHECK(valid >= 0),
+        rejected INTEGER NOT NULL CHECK(rejected >= 0),
+        reject_reason TEXT NOT NULL DEFAULT '',
+        checks TEXT NOT NULL DEFAULT '[]',
+        integrity_errors TEXT NOT NULL DEFAULT '[]',
+        verdict TEXT NOT NULL CHECK(verdict IN ('accepted','rejected','held')),
+        actor TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS import_runs_created_at ON import_runs(created_at DESC);
       CREATE TABLE IF NOT EXISTS observation_revisions(
         topic TEXT NOT NULL, subject TEXT NOT NULL, date TEXT NOT NULL, version INTEGER NOT NULL,
         baseline REAL NOT NULL, actual REAL NOT NULL, source TEXT NOT NULL, fingerprint TEXT NOT NULL,

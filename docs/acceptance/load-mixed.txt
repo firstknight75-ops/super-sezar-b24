@@ -1,0 +1,10 @@
+(node:16524) Warning: Setting the NODE_TLS_REJECT_UNAUTHORIZED environment variable to '0' makes TLS connections and HTTPS requests insecure by disabling certificate verification.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS health ready · mode=live
+(node:16560) Warning: Setting the NODE_TLS_REJECT_UNAUTHORIZED environment variable to '0' makes TLS connections and HTTPS requests insecure by disabling certificate verification.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"requests":120,"concurrency":12,"mix":true,"errors":40,"errorRate":0.3333333333333333,"p50":14,"p95":1184.6,"max":1625,"elapsedMs":102278,"operations":{"cycle":{"requests":40,"errors":40,"p50":5,"p95":99.7,"max":125,"statuses":{"403":40}},"decision":{"requests":40,"errors":0,"p50":869,"p95":1400.6,"max":1625,"statuses":{"200":40}},"importRun":{"requests":40,"errors":0,"p50":8,"p95":112.7,"max":120,"statuses":{"200":40}}}}
+FAIL load: 40 errors, p95 1184.6ms (limit 5000ms)
+(node:16724) Warning: Setting the NODE_TLS_REJECT_UNAUTHORIZED environment variable to '0' makes TLS connections and HTTPS requests insecure by disabling certificate verification.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS load {"requests":120,"concurrency":12,"mix":true,"errors":0,"errorRate":0,"p50":11,"p95":1322.6,"max":2364,"elapsedMs":102604,"operations":{"cycle":{"requests":40,"errors":0,"p50":4,"p95":68.8,"max":75,"statuses":{"200":40}},"decision":{"requests":40,"errors":0,"p50":830,"p95":1726.8,"max":2364,"statuses":{"200":40}},"importRun":{"requests":40,"errors":0,"p50":5,"p95":73,"max":111,"statuses":{"200":40}}}}
