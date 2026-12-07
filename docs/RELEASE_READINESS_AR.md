@@ -20,7 +20,7 @@
 | الإشعار المخزَّن لم يكن موجَّهًا | جدول `notification_recipients` يوجّه الإشعار إلى المكلّف بحسابه (أو حامل الدور بصلاحية `tasks` عند غياب حساب)، ويضيف صاحب التصعيد عند المستوى ٢ و٣ من `raid_owner`/`role_holder` لسياق `action_completion`، وإلا حساب المالك بصلاحية الموافقات. الإعادة تقلب المستقبل | `src/lib/cycle/overdue.ts`, `src/lib/cycle/repository.ts`, `src/app/api/cycle/route.ts` | `tests/overdue-notifications.test.mjs` |
 | لا مسار لإعادة إسناد مهمة جارية | `assign` مسموح من `assigned` إلى `assigned` بحدث «إعادة تكليف التنفيذ»، والواجهة تعرض «أعد تكليف الفريق» | `src/lib/cycle/transitions.ts`, `src/lib/cycle/actions.ts`, `src/components/cycle/ui.tsx` | `tests/overdue-notifications.test.mjs` |
 | سجل تمارين الاستيراد كان يُقرأ ويكتب لأي حساب مسجَّل | `sources_admin` على `GET` و`POST` في `/api/import-runs` | `src/app/api/import-runs/route.ts` | `tests/access.test.mjs` (403 لغير المدير) |
-| النسخ يطلب إيقاف الكتابة | `node:sqlite backup()` للقطة WAL متسقة مع `busy_timeout`، والتعليمات توضح أن القاعدتين لقطتان متقاربتان لا معاملة واحدة | `scripts/commercial-backup.mjs`, `docs/COMMERCIAL_RUNBOOK_AR.md` | `tests/backup-restore.test.mjs` (نسخ أثناء الخدمة، استعادة، فتح قضية ودليلها) |
+| النسخ يطلب إيقاف الكتابة | `node:sqlite backup()` للقطة WAL متسقة مع `busy_timeout`، والتعليمات توضح أن القاعدتين لقطتان متقاربتان لا معاملة واحدة | `scripts/commercial-backup.mjs`, `docs/COMMERCIAL_RUNBOOK_AR.md` | `tests/backup-restore.test.mjs`, `tests/backup-online.test.mjs` (نسخ أثناء الخدمة، استعادة، فتح قضية ودليلها) |
 | الواجهة لا تفرّق الحل الدقيق من التقريبي | ملاحظة صريحة تحت نتائج التخصيص: دقيق حتى 16 مرشحًا، وتقريبي حتمي فوقه مع حد 100 | `src/components/cycle/strategy-portfolio.tsx` | `tests/strategy-portfolio.test.mjs` (طريقة `heuristic` وحد 100) |
 | الهوية البصرية انحرفت عن القيم المعتمدة | الخلفية `#f5f5f4`، الإجراء `#059669`، محاور الرسوم 11px، والشبكة أفقية متقطعة فقط | `src/app/globals.css`, `src/app/cycle.css`, `src/lib/chart-theme.ts` | فحص Chromium: القيم المقروءة أدناه |
 | لا أدوات قبول إنتاج قابلة للتشغيل | أمر `npm run acceptance` بأربعة أوامر: `health` و`load` و`month` و`journey` | `scripts/production-acceptance.mjs`, `package.json` | تشغيل `health` و`load` محليًا: نجاح |
@@ -113,8 +113,8 @@
 |---|---|---|---|---|
 | تثبيت أول بدخول إداري | `SEZAR_BOOTSTRAP` مرة واحدة | `tests/account-upgrade.test.mjs` | آلي | بلا فشل |
 | فصل جاهزية القاعدة عن حساب الإدارة | `database`/`administrator`/`mode` | `tests/commercial-release.test.mjs` | آلي | `ready=true` فقط عند الاثنين |
-| نسخ أثناء التشغيل | لقطة WAL متسقة لكل قاعدة | `tests/backup-restore.test.mjs` | آلي | نسخ مع 6 قراءات متزامنة ثم استعادة |
-| استعادة المجموعة وفتح قضية معتمدة بدليلها | جلسة جديدة بعد الاستعادة (تُلغى الجلسات) | `tests/backup-restore.test.mjs` | آلي | القضية `assigned` ودليل `sales` محفوظ |
+| نسخ أثناء التشغيل | لقطة WAL متسقة لكل قاعدة | `tests/backup-restore.test.mjs`, `tests/backup-online.test.mjs` | آلي | نسخ مع 6 قراءات متزامنة ثم استعادة |
+| استعادة المجموعة وفتح قضية معتمدة بدليلها | جلسة جديدة بعد الاستعادة (تُلغى الجلسات) | `tests/backup-online.test.mjs` | آلي | القضية `assigned` ودليل `sales` محفوظ |
 | أدوات القبول | `health` و`load` و`month` و`journey` | `scripts/production-acceptance.mjs` | قابلة للتشغيل | `health` و`load` نجحا محليًا (20 طلبًا، p95 93ms) |
 | الحمل على حجم الشركة | يلزم قاعدة بحجم التشغيل | `acceptance load` | ميداني | يلزم تقرير p95/الأخطاء |
 | HTTPS ومساري القضيتين وحزمة التمويل | يلزم بيئة القبول والبيانات | `acceptance health` و`journey` | ميداني | يلزم محضر قبول |
