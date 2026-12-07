@@ -1,42 +1,42 @@
 # جاهزية الإطلاق التجاري — SUPER SEZAR B24
 
-آخر تحديث: 2026-12-07 · الفرع `release-baseline-0372` · خط الأساس `0372b8d7` (أحدث `main` بعد الدفعة).
+آخر تحديث: 2026-12-07 · الفرع `release-baseline-0372` · خط الأساس `0372b8d` مدمجًا مع `main` عند `8783775`.
 
-## خط الأساس
+## خط الأساس والدمج
 
 | البند | النتيجة |
 |---|---|
-| `npm run build` | ناجح |
+| أساس العمل | `ebdef93` على `release-baseline-0372`، ثم دمج `origin/main` (`8783775` = `312d387` + `7fa2e89` + `8783775`) |
+| تعارض الدمج | حُلّ لصالح `main` في كل ما هو أحدث منه: `src/lib/cycle/overdue.ts` (سجل التصعيد في `decision_log`، ومستلمون في `notification_recipients`)، و`scripts/commercial-backup.mjs`، واختبارات `overdue-notifications` و`backup-online`. حُذف ما كرّره فرعي: `src/lib/cycle/notifications.ts`، `tests/notifications.test.mjs`، `tests/backup-app.test.mjs`، `scripts/acceptance-check.mjs` |
 | `npx tsc --noEmit` | بلا أخطاء |
-| `SEZAR_PYTHON=$PWD/.venv/bin/python npm test` | 33 اختبار Node + 1 tsx، بلا فشل |
-| فحص المتصفح (`tests/*-browser.py`) | يُشغَّل في CI فقط؛ Chromium المحلي ناقص مكتبات النظام، واستُخدم متصفح سحابي (Chromium) للتحقق البصري |
-| البيئة | بيانات عرض فقط؛ لا مضيف قبول ولا HTTPS ولا شهر مالي من مصدر الشركة |
+| `npm run build` | ناجح (المسار `/api/overdue` ظاهر في مخرجات البناء) |
+| `npm run lint` | بلا أخطاء أو تحذيرات |
+| `SEZAR_PYTHON=$PWD/.venv/bin/python npm test` | 35 اختبار Node + 1 `tsx`، بلا فشل |
+| اختبارات المتصفح | CI فقط (`tests/run-browser.py`)، والتحقق البصري هنا بمتصفح سحابي Chromium |
 
 ## ما تغيّر في هذه الدفعة
 
 | الفجوة | التغيير | الملفات |
 |---|---|---|
-| «متابعة التنفيذ» كانت تعرض المتأخر بلا إشعار مخزَّن | جدول `task_notifications` بمفتاح فريد، وفحص idempotent عند كل قراءة: إشعار للمكلّف، وتصعيد لصاحب `approvals` بعد يومين، وإغلاق تلقائي عند الاكتمال أو إعادة الإسناد | `src/lib/cycle/notifications.ts`, `src/lib/cycle/repository.ts`, `src/app/api/cycle/route.ts`, `src/components/cycle/desk.tsx` |
-| لا مسار لإعادة إسناد مهمة متأخرة | إجراء `reassign` (المالك، مرحلة التنفيذ، مهمة غير مُثبتة) مع حلّ الحساب من صلاحيات التنفيذ، ونموذج في شاشة القضية | `src/lib/cycle/actions.ts`, `src/lib/cycle/transitions.ts`, `src/lib/access/cycle-commands.ts`, `src/app/api/cycle/route.ts`, `src/components/cycle/integration.tsx` |
-| سجل تمارين الاستيراد كان يُقرأ بأي حساب | `GET/POST /api/import-runs` يتطلب `sources_admin` قبل لمس القاعدة | `src/app/api/import-runs/route.ts` |
-| النسخ المجدول للقاعدتين لم يكن مضمون الاتساق | قفل كتابة على القاعدتين قبل أي نسخ، وفحص مراجع مشتركة (`case_tasks.ownerId`, `decision_log.actor_id`, `task_notifications.recipient_id`)، وإثبات `paired-writer-lock` في البيان | `scripts/commercial-backup.mjs` |
-| الحل التقريبي للمحافظ الكبيرة كان صامتًا في الواجهة | سطر صريح يفرّق «حل دقيق» عن «حل تقريبي حتمي» مع الحد وعدد الأعمال بلا تقدير | `src/components/cycle/strategy-portfolio.tsx` |
-| نص المحاور 12px والتنقل ينزاح 15px | `axisProps` إلى 11px (= `--text-caption`)، و`scrollbar-gutter: stable` يثبّت الشريط الجانبي بين الشاشات | `src/lib/chart-theme.ts`, `src/app/globals.css` |
-| فحص قبول غير قابل للتشغيل عند غياب البيئة | `scripts/acceptance-check.mjs`: HTTPS، `/api/health` (database/administrator/mode)، وضع live، مطابقة شهر من ملف مصدر، وحمل قراءة p50/p95 | `scripts/acceptance-check.mjs` |
+| إشعار المتأخرات كان يعتمد على فتح الشاشة | تشغيل مجدول مستقل: `GET /api/overdue` بمفتاح `SEZAR_OVERDUE_TOKEN` (مقارنة `timingSafeEqual`)، يستدعي `sweepOverdueNow()` الذي يعيد استخدام الكنس idempotent نفسه، فلا يكرر إشعارًا ولا سطر تصعيد | `src/lib/cycle/repository.ts`, `src/app/api/overdue/route.ts` |
+| التصعيد كان بعد ٣ أيام | صار بعد يومين (`overdueEscalationDays.first = 2`)، والنهائي بعد ٧ أيام، ونص الشاشة يوضح أن الفحص يصل من المجدول بلا فتح شاشة | `src/lib/cycle/overdue.ts`, `src/components/cycle/desk.tsx` |
+| سجل تمارين الاستيراد محمي بالأدوار فقط | أُضيف قيد وضع العرض: في `demo` القراءة مسموحة والكتابة تُرفض `409` قبل لمس قاعدة Postgres، وفي `live` يصل الطلب إلى عقد التحقق | `src/app/api/import-runs/route.ts` |
+| الهوية البصرية تخالف المواصفة الأصلية | `--background: #f5f5f4`، `--action: #059669` للأزرار والتبويب النشط وشعار النبض، وشريط المهمة النشطة و`themeColor`؛ لون الدور بقي لتحديد الشارة فقط | `src/app/globals.css`, `src/app/cycle.css`, `src/app/erp.css`, `src/app/layout.tsx` |
+| لا إثبات لفحص المتأخرات بلا شاشة | اختبار يقيس: إنشاء، إغلاق بالإثبات، وإعادة إسناد، كلها عبر المجدول وحده | `tests/overdue-sweep.test.mjs` |
+| لا إثبات لفرق الوضعين على سجل الاستيراد | اختبار بخادمين (demo وlive) يثبت `409` مقابل `422` | `tests/import-runs-mode.test.mjs` |
 
 ## مصفوفة القبول
 
 الرموز: **آلي** = يثبته اختبار في المستودع · **ميداني** = يحتاج بيانات/بيئة الشركة · **مفتوح** = لم يُنجز.
-كل صف يذكر التغيير والاختبار والنتيجة والدليل.
 
 ### 1. البيانات والاكتشاف (15٪)
 
-| البند | التغيير/الموجود | الاختبار | النتيجة | الدليل |
+| البند | الموجود | الاختبار | النتيجة | الدليل |
 |---|---|---|---|---|
-| إعادة استيراد الدفعة لا تضاعف الأثر | بصمة دفعة + `intake_register` | `tests/intake.test.mjs` | آلي | 1 اختبار ناجح |
-| رصد الموضوع نفسه في فرعين منفصل | فهرس `active_subject` + بوابة النطاق | `tests/location-identity.test.mjs`, `tests/observation-gate.test.mjs` | آلي | نجاح |
-| التصحيح المتأخر يعيد الاحتساب ويُرتبط بالأصل | إصدارات الرصد + تحديث الكشف والمقياس | `tests/commercial-release.test.mjs` | آلي | تصحيح 160→150 وإصدار 2 |
-| مطابقة شهر مالي حقيقي مع المصدر | لا بيانات شركة | `scripts/acceptance-check.mjs --month --source` | ميداني | مطلوب ملف مصدر موقّع + تقرير `acceptance-report.json` |
+| إعادة استيراد الدفعة لا تضاعف الأثر | بصمة دفعة + `intake_register` | `tests/intake.test.mjs` | آلي | نجاح |
+| رصد الموضوع نفسه في فرعين منفصلين | فهرس `active_subject` + بوابة النطاق | `tests/location-identity.test.mjs`, `tests/observation-gate.test.mjs` | آلي | نجاح |
+| التصحيح المتأخر يعيد الاحتساب ويُرتبط بالأصل | إصدارات الرصد + إعادة الكشف والمقياس | `tests/commercial-release.test.mjs` | آلي | تصحيح 160→150 وإصدار 2 |
+| مطابقة شهر مالي حقيقي مع المصدر | `production-acceptance month` | `scripts/production-acceptance.mjs month` | ميداني | يلزم ملف توقيع المالية |
 
 ### 2. دورة القضية والتنفيذ (20٪)
 
@@ -44,26 +44,28 @@
 |---|---|---|---|---|
 | المهام والمواعيد والدليل | مهام بحسب المجال + شروط الإثبات | `tests/decision-cycle.test.mjs` | آلي | تدفق HTTP كامل حتى الإغلاق |
 | رفض إثبات غير مطابق | فصل الأدوار والمراجع المستقلة | `tests/decision-cycle.test.mjs`, `tests/proof-separation-modes.test.mjs` | آلي | 403/409 متوقعة |
-| إشعار أول لمهمة متأخرة | فحص عند القراءة + جدول مخزَّن | `tests/notifications.test.mjs` (أول تأخير) | آلي | صف `task-overdue` للمكلّف + صف تصعيد للمالك |
-| منع التكرار عند إعادة التشغيل/التزامن | مفتاح فريد + `BEGIN IMMEDIATE` | `tests/notifications.test.mjs` (6 قراءات متوازية + إعادة تشغيل) | آلي | العدد ثابت 2 صفًا |
-| إكمال المهمة يغلق الإشعار | `completedAt` يُغلق الصفوف | `tests/notifications.test.mjs` | آلي | صفر إشعارات مفتوحة بعد الإثبات |
-| إعادة الإسناد توجّه للمكلّف الجديد | `reassign` + مفتاح جديد | `tests/notifications.test.mjs` | آلي | إشعار جديد لـ`audit.sales` وإغلاق إشعار السابق |
+| إشعار أول لمهمة متأخرة | كنس مخزَّن عند القراءة وعند المجدول | `tests/overdue-notifications.test.mjs`, `tests/overdue-sweep.test.mjs` | آلي | صف `task_notifications` للمكلّف |
+| منع التكرار عند إعادة التشغيل/التزامن | مفتاح فريد `(case_id, task_seq)` + `BEGIN IMMEDIATE` | `tests/overdue-sweep.test.mjs` (6 قراءات متوازية للمجدول) | آلي | العدد ثابت 1 |
+| التصعيد بعد يومين دون فتح شاشة | `first = 2` + استدعاء المجدول وحده | `tests/overdue-sweep.test.mjs` | آلي | بعد نقل الموعد إلى `-2` يصبح المستوى 2 بلا أي قراءة `/api/cycle`، والمستلم الثاني `U-001` |
+| عدم تكرار سطر التصعيد | معرّف حدث حتمي في `decision_log` | `tests/overdue-notifications.test.mjs`, `tests/overdue-sweep.test.mjs` | آلي | إعادة الكنس تُرجع `escalated = 0` |
+| إغلاق الإشعار عند الإكمال | `resolved_at` عند الإثبات | `tests/overdue-sweep.test.mjs` | آلي | صفر إشعارات مفتوحة بعد الإثبات |
+| إعادة الإسناد توجّه للمكلّف الجديد | `(case_id, task_seq)` + تحديث المستلمين | `tests/overdue-notifications.test.mjs`, `tests/overdue-sweep.test.mjs` | آلي | إشعار `omar.sales` بدل `sales.lead` |
 
 ### 3. مختبر القرارات ومحفظة الفروع (20٪)
 
 | البند | الموجود | الاختبار | النتيجة | الدليل |
 |---|---|---|---|---|
 | البدائل السبعة والقيود والوردية | مخطط + طابور وردية | `tests/case-lab.test.mjs`, `tests/commercial-release.test.mjs` | آلي | نجاح |
-| محفظة أكبر من 16 مرشحًا | حل دقيق ≤16، وجشع+تبديل حتمي فوقه، حد 100 | `tests/strategy-portfolio.test.mjs` | آلي | 20 مرشحًا ⇒ 18 اختياريًا، `method="heuristic"` |
-| وضوح الفرق بين الدقيق والتقريبي في الواجهة | سطر `method` + الحد + غير المقدَّر | فحص بصري لشاشة الاستراتيجية | آلي جزئيًا (نص) | السطر يقرأ من `data.method` |
+| محفظة أكبر من 16 مرشحًا | حل دقيق ≤16، وجشع+تبديل حتمي فوقه، حد 100 | `tests/strategy-portfolio.test.mjs` | آلي | `method="heuristic"` |
+| وضوح الفرق بين الدقيق والتقريبي | سطر `method` + الحد + غير المقدَّر | `tests/strategy-portfolio.test.mjs` + فحص نصي | آلي | يقرأ من `data.method` |
 | تقرير خطأ النموذج التاريخي | غير مطبق | — | مفتوح | خارج نطاق هذه الدفعة |
 
 ### 4. الاستراتيجية وOKR (20٪)
 
 | البند | الموجود | الاختبار | النتيجة | الدليل |
 |---|---|---|---|---|
-| ربط العمل بنتيجة قابلة للقياس | تحقق KR والوحدة والاتجاه | `tests/strategy.test.mjs`, `tests/strategy-portfolio.test.mjs` | آلي | نجاح |
-| إسناد 60٪+40٪ ورفض >100٪ | سجل حصص + مشغّل مجموع | `tests/commercial-release.test.mjs`, `tests/funded-impact-migration.test.mjs` | آلي | نجاح |
+| ربط العمل بنتيجة قابلة للقياس | تحقق KR والوحدة والاتجاه | `tests/strategy.test.mjs` | آلي | نجاح |
+| إسناد 60٪+40٪ ورفض >100٪ | سجل حصص + مشغّل مجموع | `tests/commercial-release.test.mjs` | آلي | رفض 1.0+0.4 و`correct` |
 | تصحيح الإسناد قابل للتدقيق | نسخة جديدة + بقاء السابقة | `tests/funded-impact-migration.test.mjs` | آلي | نسخة 2 مع بقاء 1 |
 | قياس النتيجة من مصدر المؤشر | `monthlyKpis` + مؤشر يدوي | `tests/strategy.test.mjs` | آلي | نجاح |
 
@@ -71,74 +73,93 @@
 
 | البند | الموجود | الاختبار | النتيجة | الدليل |
 |---|---|---|---|---|
-| مصفوفة الأدوار في الواجهة والخادم | `canGrantPermissions`, `mayRevoke` | `tests/access.test.mjs`, `tests/access-browser.py` | آلي (متصفح عبر CI) | نجاح خادم؛ المتصفح لم يُشغَّل محليًا |
-| زر الاستعادة يظهر للمالك فقط عند نقص الصلاحية | `missingBaseline` + 403 في الخادم | `tests/access.test.mjs` + `tests/access-browser.py` (موسّع) | آلي | غياب الزر عند اكتمال الحزمة، ظهوره عند السحب، اختفاؤه بعد الاستعادة، وغيابه لـ`omar.sales` بعد سحب صلاحية منه، و403 لغير المالك |
-| سجل تمارين الاستيراد على الخادم | `sources_admin` قبل القاعدة | `tests/access.test.mjs` | آلي | 401/403 لغير المصرّح |
+| مصفوفة الأدوار في الواجهة والخادم | `canGrantPermissions`, `mayRevoke` | `tests/access.test.mjs`, `tests/access-browser.py` | آلي (متصفح عبر CI) | نجاح خادم |
+| زر الاستعادة للمالك فقط عند النقص | `missingBaseline` + 403 في الخادم | `tests/access.test.mjs` + `tests/access-browser.py` | آلي | غياب الزر عند الاكتمال، ظهوره عند السحب، اختفاؤه بعد الاستعادة، وغيابه لـ`omar.sales`، و403 لغير المالك |
+| سجل تمارين الاستيراد على الخادم | `sources_admin` + قيد وضع العرض | `tests/access.test.mjs`, `tests/import-runs-mode.test.mjs` | آلي | 401/403 للغير، 409 في demo، 422 في live |
 | نطاق الفروع والتفويض | RAID | `tests/raid.test.mjs` | آلي | نجاح |
 
 ### 6. الهوية البصرية (5٪)
 
-قيس فعليًا في Chromium سحابي (سطح مكتب 1440×900 وهاتف 390×844) على النسخة الإنتاجية، لا مجرد قراءة رموز.
+قيس فعليًا في Chromium (سطح مكتب 1440×900 وهاتف 390×844) على بناء الإنتاج، بقيم `getComputedStyle` لا بقراءة رموز.
 
-| البند | القيمة المقاسة | النتيجة | الدليل |
-|---|---|---|---|
-| العربية وRTL | `dir=rtl` على `html` و`body`، كل النصوص عربية | مطابق | قياس `getComputedStyle` |
-| الخط | `IBM Plex Sans Arabic` أولًا مع `system-ui` بديلًا | مطابق | قياس `font-family` |
-| خلفية الصفحة | `#f3f0e8` (`--color-stone-100`) | **مخالف للمواصفة الأصلية `#f5f5f4`** | لوحة دافئة مقصودة لـB24؛ موثَّق كفرق هوية لا خلل تنفيذ |
-| لون الإجراء | `#a8832a` (brass، لون الدور للمالك) | **مخالف للمواصفة الأصلية `#059669`** | الأزرار تتبع لون الدور؛ تغييره قرار هوية شامل |
-| نص المحاور | 11px (كان 12px) | مطابق بعد الإصلاح | `chart-theme.ts` + قياس SVG |
-| الشبكة | `stroke-dasharray: 3 3` أفقية فقط، بلا خطوط عمودية | مطابق | سمات SVG |
-| درجات الخطورة | خطر `#b0213a` على `#f8e0e5`، متابعة `#805706` على `#f7ecd0`، مستقر `#1f6340` | مطابق ومقروء | قياس الشارات والنقاط |
-| ألوان الاستثناءات | لا استثناء نشط في بيانات العرض فلم تُعرض | غير قابل للتحقق ميدانيًا | يلزم استثناء حقيقي في بيئة القبول |
-| ثبات التنقل | `navX` نفسه (1195px) قبل/بعد التنقل بعد `scrollbar-gutter` | مطابق بعد الإصلاح | قياس قبل 1210/بعد 1195 |
-| وميض شاشة الدخول | لم يظهر عنوان الدخول في جلسة موقّعة (مراقبة DOM) | مطابق | `flashSeen=false` |
-| الهاتف | بلا تجاوز أفقي، الشريط الجانبي مخفي وزر القائمة ظاهر، القضية بعمود واحد | مطابق | `scrollWidth-innerWidth=-15` |
+| البند | القيمة المقاسة | النتيجة |
+|---|---|---|
+| العربية وRTL | `dir=rtl`، الخط `IBM Plex Sans Arabic` | مطابق |
+| خلفية الصفحة | `rgb(245, 245, 244)` = `#f5f5f4` (و`--background` = `#f5f5f4`) | مطابق |
+| لون الإجراء | `--action: #059669`، زر `.cc-btn` = `rgb(5, 150, 105)` بنص أبيض | مطابق |
+| التبويب النشط | `box-shadow: rgb(5, 150, 105) -3px 0 0 0 inset` | مطابق |
+| شعار النبض | خلفية أيقونة العلامة = `rgb(5, 150, 105)` | مطابق |
+| نص المحاور | 11px | مطابق |
+| الشبكة | `stroke-dasharray: 3 3`، صفر خطوط عمودية | مطابق |
+| درجات الخطورة | خطر `#b0213a`/`#f8e0e5`، متابعة `#805706`/`#f7ecd0`، مستقر `#1f6340`/`#e2f0e7` | مطابق |
+| ألوان الاستثناءات | لا استثناء نشط في بيانات العرض | غير قابل للتحقق ميدانيًا |
+| ثبات التنقل | `navX = 1169` قبل/بعد التنقل بين `/me` و`/command-room` و`/plan-kpis` | مطابق |
+| وميض شاشة الدخول | مطابقة DOM الوحيدة كانت زر «تغيير كلمة المرور» في الشريط الجانبي؛ لم يظهر عنوان دخول ولا حقل كلمة مرور | مطابق (لا وميض) |
+| الهاتف | `scrollWidth - innerWidth = -15` (لا تجاوز)، الشريط الجانبي مخفي وزر القائمة ظاهر | مطابق |
 
-اللقطات: `docs/ui-screenshots/b24-audit-desktop-me.png`, `docs/ui-screenshots/b24-audit-desktop-command.png`, `docs/ui-screenshots/b24-audit-mobile-me.png`, `docs/ui-screenshots/b24-audit-mobile-case.png` (و`*-before.png` لما قبل إصلاح المحاور والتمرير).
+اللقطات: `docs/ui-screenshots/b24-identity-desktop-me.png`, `b24-identity-desktop-command.png`, `b24-identity-desktop-charts.png`, `b24-identity-mobile-me.png`.
+
+#### التباين المقاس
+
+| الزوج | النسبة | الحكم |
+|---|---:|---|
+| نص أبيض على `#059669` (زر الإجراء) | 3.77 | **أقل من 4.5:1** — الدارج في المواصفة نفسها |
+| نص أبيض على `#047857` (حالة التحويم) | 5.48 | يجتاز AA |
+| `#17202a` على `#f5f5f4` | 15.08 | يجتاز AAA |
+| `#6f7a89` (نص المحاور) على `#f5f5f4` | 3.99 | أقل من AA لنص 11px |
+| شارة الخطر | 5.37 | يجتاز |
+| شارة المتابعة | 5.44 | يجتاز |
+| شارة الاستقرار | 6.12 | يجتاز |
+
+اللون `#059669` مُطبَّق كما طلبت المواصفة؛ نص الزر الأبيض عليه عند 3.77:1 لا يجتاز AA للنص العادي. العلاج جاهز بسطر واحد: جعل خلفية الأزرار `--action-deep` (`#047857` = 5.48) مع إبقاء `#059669` للتبويب والشعار والمؤشرات. لم يُنفَّذ لأنه يخالف اللون المطلوب حرفيًا، وهو قرار هوية للمستخدم.
 
 ### 7. التشغيل التجاري (10٪)
 
 | البند | الموجود | الاختبار | النتيجة | الدليل |
 |---|---|---|---|---|
 | تثبيت أول بدخول إداري | `SEZAR_BOOTSTRAP` | `tests/account-upgrade.test.mjs` | آلي | نجاح |
-| فحص جاهزية يفصل القواعد عن الإدارة | `/api/health` | `tests/commercial-release.test.mjs`, `scripts/acceptance-check.mjs` | آلي | `database`/`administrator`/`mode` |
-| نسخ/استعادة متسقة أثناء التشغيل | قفل الاثنتين + فحص مراجع مشتركة | `tests/backup-restore.test.mjs` | آلي | رفض `case_tasks.ownerId=ghost`؛ `consistency=paired-writer-lock` |
-| استعادة المجموعة وفتح قضية معتمدة ودليلها | نسخ ثم استعادة ثم تشغيل التطبيق | `tests/backup-app.test.mjs` | آلي | القضية `approved` بعد الاستعادة مع لقطة الاعتماد والدليل وسجل القرار |
-| اختبار حمل على حجم الشركة | `--load` في فحص القبول | `scripts/acceptance-check.mjs --load` | ميداني | يلزم مضيف قبول؛ p95 يُسجَّل في التقرير |
-| HTTPS وبيئة القبول | لا بيئة | `scripts/acceptance-check.mjs` | ميداني | يرفض HTTP بلا `--allow-http` |
+| فحص جاهزية يفصل القواعد عن الإدارة | `/api/health` | `tests/commercial-release.test.mjs` | آلي | `ready/database/administrator/mode` |
+| نسخ/استعادة متسقة أثناء التشغيل | قفل الاثنتين + فحص مراجع مشتركة (`case_tasks.ownerId`, `decision_log.actor_id`, `task_notifications.assignee_id`, `notification_recipients.account_id`) | `tests/backup-restore.test.mjs`, `tests/backup-online.test.mjs` | آلي | `consistency=paired-writer-lock` |
+| استعادة المجموعة وفتح قضية معتمدة ودليلها | نسخ ثم استعادة ثم تشغيل التطبيق | `tests/backup-online.test.mjs`, `tests/commercial-release.test.mjs` | آلي | القضية `approved` بعد الاستعادة مع دليلها، و`caseImpact` بعد استعادة المجموعة الكاملة |
+| مسار التحصيل وحزمة التمويل حتى الأثر الموثق | قضية `cash` تُغلق بقياس، وحزمة معتمدة تُربط بأثر 400 ونسخة 0.6 | `tests/commercial-release.test.mjs` | آلي (بيانات اختبار) | `stage=closed` + `caseImpact[0].reference=AR-FINAL` |
+| مسار المخزون حتى الإغلاق | لا اختبار مخصص لقضية `stock` | — | مفتوح | يحتاج بيانات مخزون شركة؛ `journey` يتحقق منه عند توفره |
+| مطابقة شهر مالي وحمل على حجم الشركة | `production-acceptance` | `scripts/production-acceptance.mjs` | ميداني | yلزم مضيف HTTPS وملف مطابقة وحمل |
+| HTTPS وبيئة القبول | لا بيئة | `production-acceptance health` | ميداني | يرفض HTTP بلا `--allow-http` |
 
 ## إعادة التقييم المرجّح
 
 | المحور | الوزن | الدرجة | الأساس |
 |---|---:|---:|---|
 | البيانات والاكتشاف | 15٪ | 90 | آلي بالكامل تقريبًا؛ مطابقة شهر حقيقي ميدانية |
-| دورة القضية والتنفيذ | 20٪ | 98 | الإشعارات والتكرار والإكمال وإعادة الإسناد مُختبرة آليًا |
-| مختبر القرارات | 20٪ | 88 | الحل الدقيق/التقريبي موثّق ومُختبر؛ تقرير خطأ النموذج مفقود |
-| الاستراتيجية وOKR | 20٪ | 95 | الحصص والتصحيح والحد الجديد مُختبرة |
-| الحوكمة والصلاحيات | 10٪ | 96 | سجل الاستيراد مقفل على الخادم؛ توسيع فحص المتصفح لم يُشغَّل محليًا |
-| الهوية البصرية | 5٪ | 82 | RTL/الخط/المحاور 11/الشبكة/الخطورة/الثبات/غياب الوميض مقيسة؛ الخلفية ولون الإجراء يخالفان المواصفة الأصلية |
-| التشغيل التجاري | 10٪ | 80 | النسخ المتسق والاستعادة مُختبران؛ الحمل وHTTPS ميدانيان |
-| **المجموع المرجّح** | 100٪ | **91.4** | 13.5 + 19.6 + 17.6 + 19 + 9.6 + 4.1 + 8.0 |
+| دورة القضية والتنفيذ | 20٪ | 99 | مجدول مستقل، تصعيد يومين، منع تكرار، إغلاق بالإكمال وإعادة الإسناد |
+| مختبر القرارات | 20٪ | 88 | الحل الدقيق/التقريبي موثّق؛ تقرير خطأ النموذج مفقود |
+| الاستراتيجية وOKR | 20٪ | 95 | الحصص والتصحيح والحد مُختبرة |
+| الحوكمة والصلاحيات | 10٪ | 97 | سجل الاستيراد مقفل بالأدوار والوضع |
+| الهوية البصرية | 5٪ | 93 | كل القيم المقاسة مطابقة؛ تباين النص الأبيض على `#059669` = 3.77 |
+| التشغيل التجاري | 10٪ | 82 | النسخ والاستعادة والتحصيل والتمويل مُختبرة؛ مخزون/شهر/حمل ميدانية |
+| **المجموع المرجّح** | 100٪ | **92.5** | 13.5 + 19.8 + 17.6 + 19.0 + 9.7 + 4.65 + 8.2 |
 
-**لا يُعلن 100٪**: المثبت آليًا 91.4 من الأوزان، والباقي ميداني أو قرار هوية.
+**لا يُعلن 100٪**: ما يثبته المستودع آليًا 92.5 من الأوزان. الباقي بوابات ميدانية (شهر مالي، حمل، HTTPS، مسار مخزون، ألوان استثناء) وقرار تباين/هوية واحد، ونتائج CI على الالتزام الفعلي.
 
 ## البوابات المفتوحة وما يلزم لإغلاقها
 
-1. **شهر مالي حقيقي**: صدّر فواتير ومرتجعات ومصروفات شهر مكتمل من مصدر الشركة إلى `month.json`، ثم
-   `node scripts/acceptance-check.mjs --base=… --cookie=… --month=YYYY-MM --source=month.json`.
-   الدليل: تقرير `acceptance-report.json` بلا فروق + ملف مطابقة موقّع من المالية.
-2. **الحمل**: `--load=200` (أو أعلى) على مضيف القبول وسجّل p50/p95 والأخطاء. الدليل: تقرير الأداء.
-3. **HTTPS وبيئة القبول**: نشره خلف Caddy/HTTPS، ثم `--base=https://…` بلا `--allow-http`؛ تأكد `ready=true` و`mode=live`.
-4. **مسارا مخزون وتحصيل + حزمة تمويل**: تنفيذ حتى إثبات التنفيذ وقياس الأثر وربط الحزمة بأثر موثق على بيئة القبول. الدليل: محضر قبول بمعرّفات القضايا والقياسات.
-5. **قرار الهوية**: إمّا اعتماد اللوحة الدافئة الحالية (`#f3f0e8` + لون الدور) وتعديل المواصفة، أو التحويل إلى `#f5f5f4` + `#059669` كتغيير رموز شامل مع إعادة فحص التباين. الدليل: قرار مكتوب + لقطات بعد التغيير.
-6. **ألوان الاستثناءات**: إنشاء استثناء حقيقي في بيئة القبول ولقطة للشاشة.
-7. **فحص المتصفح**: تشغيل `tests/access-browser.py` في CI (أو تثبيت مكتبات Chromium محليًا) لتثبيت زر الاستعادة للأدوار الأخرى.
+1. **شهر مالي حقيقي**: صدّر فواتير ومرتجعات ومصروفات شهر مكتمل، ثم
+   `node scripts/production-acceptance.mjs month --base https://host --cookie-file session.txt --month 2026-11 --expected finance.json`.
+   الدليل: نجاح الأمر + ملف مطابقة موقّع.
+2. **الحمل**: `load --requests 400 --concurrency 20 --max-p95 800` على مضيف القبول، وسجّل p50/p95 والأخطاء.
+3. **HTTPS وبيئة live**: `health` بلا `--allow-http`، مع `ready=true` و`mode=live`.
+4. **المسارات الثلاثة**: مسار التحصيل وحزمة التمويل مُثبتان آليًا في `commercial-release`؛ يبقى مسار **المخزون** حتى الإغلاق على بيانات الشركة، ثم
+   `journey --base https://host --cookie-file session.txt --manifest journey.json` بمفاتيح `stockCase` و`collectionCase` و`fundingId`.
+5. **ألوان الاستثناءات**: إنشاء استثناء حقيقي في بيئة القبول ولقطة للشاشة.
+6. **التباين**: إمّا قبول 3.77 لنص الزر، أو تحويل خلفية الأزرار إلى `#047857` (5.48) وإعادة القياس.
+7. **CI**: تشغيل الوظائف الثلاث على الالتزام الفعلي (نتائج PR في وصف التسليم).
 
 ## تشغيل ما أُضيف
 
 ```bash
-SEZAR_PYTHON=$PWD/.venv/bin/python npm test          # 33 + 1 اختبارًا
-node --test tests/notifications.test.mjs             # الإشعارات وحدها
-node scripts/acceptance-check.mjs --base=https://host --cookie="sezar_session=…" \
-  --month=2026-11 --source=month.json --load=200
+SEZAR_PYTHON=$PWD/.venv/bin/python npm test            # 35 + 1 اختبارًا
+node --test tests/overdue-sweep.test.mjs               # المجدول وحده
+node --test tests/import-runs-mode.test.mjs            # demo مقابل live
+# التشغيل المجدول (نفس منطق منع التكرار):
+curl -fsS -H "Authorization: Bearer $SEZAR_OVERDUE_TOKEN" https://host/api/overdue
 ```

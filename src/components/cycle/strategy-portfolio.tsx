@@ -126,10 +126,10 @@ function AllocationPlanner({results}:{results:Result[]}){
     </fieldset></form>
     {error&&<p role="alert">{error}</p>}
     {data&&<div aria-label="نتائج تخصيص التمويل">
-      <p className="cc-muted">{data.method==="exact"
-        ? "حل دقيق: فُحصت كل توليفات المرشحين دون سقف تقريب."
-        : "حل تقريبي حتمي: فوق "+data.candidateLimit+" مرشحًا يستخدم بحث جشع ثم تحسين بالتبديل؛ النتيجة قابلة للتكرار لكنها ليست الحل الأمثل المضمون."}
-        {data.missingEstimates>0?" · أعمال غير محتسبة لغياب التقدير: "+data.missingEstimates+".":""}</p>
+      {data.missingEstimates>0&&<p>عدد الأعمال غير المحتسبة لغياب التقدير: {data.missingEstimates}.</p>}
+      <p className="cc-muted" role="note">{data.method==="exact"
+        ? "الحل الدقيق: فحص جميع توليفات المرشحين ضمن الميزانية والساعات (حتى 16 عملًا مرشحًا)."
+        : "حل تقريبي حتمي (جشع ثم تبديل) لأن عدد المرشحين يتجاوز 16؛ النتيجة قابلة للتكرار لكنها قد لا تكون الأمثل مطلقًا. حد التشغيل 100 عمل لكل نتيجة."}</p>
       <div className="cc-grid2">{([["الميزانية الأصلية","base",data.base],["بعد خفض الميزانية","reduced",data.reduced]] as const).map(([label,variant,plan])=><article className="cc-panel" key={label}>
         <h4>{label}</h4>
         <p>{plan.items.map(item=>item.title).join("، ")||"لا يوجد اختيار بأثر موجب ضمن القيود."}</p>

@@ -22,11 +22,17 @@ test("account changes persist, isolate each identity and restrict active session
     });
     assert.equal((await request("access/users")).status,401);
     assert.equal((await request("access/users",originalSales)).status,403);
+    // The import exercise log is the app manager's screen, on the server too.
+    assert.equal((await request("import-runs",originalSales)).status,403);
+    assert.equal((await request("import-runs",originalSales,{templateId:"x",fileName:"x",at:"x",rows:0,valid:0,rejected:0,rejectReason:"",checks:[],integrityErrors:[],verdict:"accepted"})).status,403);
+    assert.notEqual((await request("import-runs",admin)).status,403);
     assert.equal((await request("cycle",admin)).status,403);
     // سجل تمارين الاستيراد مقصور على مصادر البيانات، ويُرفض قبل الوصول إلى القاعدة.
     assert.equal((await request("import-runs")).status,401);
     assert.equal((await request("import-runs",originalSales)).status,403);
-    assert.equal((await request("import-runs",admin,{run:{}})).status,422);
+    // This server runs the demo workbook: the log is readable but never written
+    // from a run-through, so the request stops at the view-mode gate.
+    assert.equal((await request("import-runs",admin,{run:{}})).status,409);
     assert.equal((await request("access/users",admin,{action:"active",id:"U-001",active:false})).status,403);
     assert.equal((await request("access/users",admin,{action:"permission",id:"U-002",key:"users_admin",granted:true})).status,422);
     // The app manager sets permissions and the city scope for every account,

@@ -72,6 +72,12 @@ with sync_playwright() as pw:
     owner.get_by_role("button", name="استعادة صلاحياتي الأساسية").click()
     expect(owner.locator(".sezar-nav a[href='/rules']")).to_be_visible(timeout=10000)
     expect(owner.get_by_role("button", name="استعادة صلاحياتي الأساسية")).to_have_count(0)
+    # Only the owner has a recovery button; every other role never sees it.
+    other = browser.new_context().new_page()
+    other.goto(ORIGIN)
+    sign_in(other, "sales.lead")
+    expect(other.get_by_role("heading", name="المطلوب مني", exact=True)).to_be_visible()
+    expect(other.get_by_role("button", name="استعادة صلاحياتي الأساسية")).to_have_count(0)
     # Other accounts keep their editable city scope.
     omar = page.locator("article.erp-user").filter(has_text="omar.sales")
     omar.locator(".erp-user-head").click()

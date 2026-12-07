@@ -13,8 +13,7 @@ import type { CoreOperation } from "@/lib/decision-core/examples";
 import { Ask, Deviations, Execution, Learning, Market, Offers, War } from "./spaces";
 import { CaseList, CaseView, Panel, useOpenCase, ranking, type Send } from "./ui";
 
-type Notice={id:string;kind:"task-overdue"|"task-overdue-escalation";caseId:string;taskRole:string;due:string;title:string;body:string;createdAt:string};
-type ReadState=Pick<State,"cases"|"visits">&{today:string;mode:"demo"|"live";demoExemptProofSeparation?:boolean;notifications?:Notice[]};
+type ReadState=Pick<State,"cases"|"visits"|"notifications">&{today:string;mode:"demo"|"live";demoExemptProofSeparation?:boolean};
 type CycleContextValue={
   state:ReadState|null;caseId:string|null;error:string;busy:boolean;saved:string;
   send:Send;refresh:()=>void;closeCase:()=>void;

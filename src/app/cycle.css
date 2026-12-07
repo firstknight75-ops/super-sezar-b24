@@ -40,8 +40,8 @@
 .cc-badge.cc-role{background:var(--role-soft);color:var(--role-deep)}
 
 /* الأزرار */
-.cc-btn,.cc-chip{display:inline-flex;cursor:pointer;align-items:center;justify-content:center;gap:7px;border:1px solid var(--role);border-radius:8px;background:var(--role);color:#fff;padding:7px 14px;min-height:38px;font-weight:600;font-size:14px;transition:background .12s,border-color .12s,filter .12s}
-.cc-btn:hover:not(:disabled){filter:brightness(1.08)}.cc-btn:disabled{opacity:.5;cursor:not-allowed}
+.cc-btn,.cc-chip{display:inline-flex;cursor:pointer;align-items:center;justify-content:center;gap:7px;border:1px solid var(--action);border-radius:8px;background:var(--action);color:#fff;padding:7px 14px;min-height:38px;font-weight:600;font-size:14px;transition:background .12s,border-color .12s,filter .12s}
+.cc-btn:hover:not(:disabled){background:var(--action-deep);border-color:var(--action-deep)}.cc-btn:disabled{opacity:.5;cursor:not-allowed}
 .cc-btn-secondary,.cc-chip{background:#fff;color:var(--ink);border-color:var(--line)}
 .cc-btn-secondary:hover:not(:disabled){filter:none;background:var(--surface-2);border-color:#cfc9ba}
 .cc-chip{min-height:34px;padding:4px 11px;font-weight:550;font-size:13px}
@@ -71,7 +71,7 @@
 .cc-steps li:first-child::after{display:none}
 .cc-steps li span{position:relative;z-index:1;display:grid;place-items:center;width:27px;height:27px;border-radius:50%;background:#fff;border:2px solid var(--line);font-weight:700;font-size:12.5px;color:var(--ink-3)}
 .cc-steps li.done{color:var(--ink-2)}.cc-steps li.done span{background:var(--ok);border-color:var(--ok);color:#fff}.cc-steps li.done::after,.cc-steps li.active::after{background:var(--ok)}
-.cc-steps li.active{color:var(--ink);font-weight:700}.cc-steps li.active span{background:var(--role);border-color:var(--role);color:#fff;box-shadow:0 0 0 4px var(--role-soft)}
+.cc-steps li.active{color:var(--ink);font-weight:700}.cc-steps li.active span{background:var(--action);border-color:var(--action);color:#fff;box-shadow:0 0 0 4px var(--role-soft)}
 
 /* الأدوار والفريق */
 .cc-layers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}

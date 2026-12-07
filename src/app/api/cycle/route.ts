@@ -1,10 +1,9 @@
 import {actionPermission,effectiveCycleRole} from "@/lib/access/cycle-commands";
-import { AccessError, activeAccounts, executionAccount, findSalesAccount, bodyOf, failed, requirePrincipal, respond } from "@/lib/access/server";
+import { AccessError, executionAccount, findSalesAccount, bodyOf, failed, requirePrincipal, respond } from "@/lib/access/server";
 import { allowed, assignedSales, caseReadKeys, mayReadCase } from "@/lib/access/policy";
 import { CycleError } from "@/lib/cycle/actions";
 import { TransitionRejection } from "@/lib/cycle/transitions";
 import { readState, transact } from "@/lib/cycle/repository";
-import { notificationsFor, scanOverdueTasks } from "@/lib/cycle/notifications";
 import type { AppUser } from "@/lib/dcb/types";
 
 export const runtime = "nodejs";
@@ -12,15 +11,20 @@ export const dynamic = "force-dynamic";
 
 function visible(user: AppUser, state: ReturnType<typeof readState>) {
   const canSeeLab=allowed(user,"core")||allowed(user,"approvals");
+  const cases=state.cases.filter(record => mayReadCase(user, record)).map(record=>{
+    if(canSeeLab)return record;
+    const runs=record.runs?.filter(run=>run.operation!=="case_lab");
+    if(record.approval?.operation!=="case_lab")return {...record,runs,labFollowup:undefined};
+    const {operation,approvedAt,budget,expected}=record.approval;
+    return {...record,runs,labFollowup:undefined,approval:{operation,approvedAt,budget,expected}};
+  });
+  const readable=new Set(cases.map(record=>record.id));
   return {
     ...state,
-    cases: state.cases.filter(record => mayReadCase(user, record)).map(record=>{
-      if(canSeeLab)return record;
-      const runs=record.runs?.filter(run=>run.operation!=="case_lab");
-      if(record.approval?.operation!=="case_lab")return {...record,runs,labFollowup:undefined};
-      const {operation,approvedAt,budget,expected}=record.approval;
-      return {...record,runs,labFollowup:undefined,approval:{operation,approvedAt,budget,expected}};
-    }),
+    cases,
+    // Each notice reaches only its assignee, plus the escalation owner once escalated.
+    notifications:(state.notifications??[]).filter(notice=>readable.has(notice.caseId)&&(notice.recipientIds??[]).includes(user.id))
+      .map(notice=>{const visible={...notice};delete visible.recipientIds;return visible;}),
     visits: allowed(user, "reps") ? state.visits.filter(v=>!user.cities?.length||user.cities.includes(v.city)) : [],
   };
 }
@@ -28,14 +32,7 @@ export function GET(request: Request) {
   try {
     const user = requirePrincipal(request);
     if (![...caseReadKeys, "reps" as const].some(key => allowed(user, key))) throw new AccessError(403, "سجل القرار غير متاح لحسابك.");
-    const state=readState();
-    // الفحص هنا متكرر لكنه آمن: المفتاح الفريد يمنع أي إشعار مكرر بعد إعادة التشغيل
-    // أو تشغيل الفحص بالتزامن، والإغلاق يتبع اكتمال المهمة أو إعادة إسنادها.
-    scanOverdueTasks(state.cases,state.today,activeAccounts().map(item=>({
-      id:item.id,role:item.role,name:item.name,username:item.username,
-      tasks:allowed(item,"tasks"),approvals:allowed(item,"approvals"),cities:item.cities??[],
-    })));
-    return respond({...visible(user, state),notifications:notificationsFor(user.id)});
+    return respond(visible(user, readState()));
   } catch (error) { return failed(error); }
 }
 export async function POST(request: Request) {

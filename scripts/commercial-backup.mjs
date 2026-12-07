@@ -14,6 +14,7 @@ async function digest(path){
 function check(path,file){
   const db=new DatabaseSync(path,{readOnly:true});
   try{
+    db.exec("PRAGMA busy_timeout=5000");
     if(db.prepare("PRAGMA quick_check").get()?.quick_check!=="ok"||
       db.prepare("PRAGMA foreign_key_check").all().length)throw new Error("Invalid database: "+file);
     const table=file===files[0]?"accounts":"metadata";
@@ -25,7 +26,7 @@ function check(path,file){
 }
 async function clone(source,target,file){
   const db=new DatabaseSync(source,{readOnly:true});
-  try{await backup(db,target);}finally{db.close();}
+  try{db.exec("PRAGMA busy_timeout=5000");await backup(db,target);}finally{db.close();}
   await chmod(target,0o600);
   check(target,file);
 }
@@ -41,7 +42,8 @@ function crossCheck(accountsPath,cyclePath){
     const refs=[];
     if(has(cycle,"case_tasks"))refs.push(["case_tasks","ownerId"]);
     if(has(cycle,"decision_log"))refs.push(["decision_log","actor_id"]);
-    if(has(cycle,"task_notifications"))refs.push(["task_notifications","recipient_id"]);
+    if(has(cycle,"task_notifications"))refs.push(["task_notifications","assignee_id"]);
+    if(has(cycle,"notification_recipients"))refs.push(["notification_recipients","account_id"]);
     const dangling=[];
     for(const [table,column] of refs)
       for(const row of cycle.prepare(`SELECT DISTINCT "${column}" AS ref FROM ${table} WHERE "${column}" IS NOT NULL`).all())
@@ -67,7 +69,11 @@ if(!folder||!isAbsolute(folder)||!["backup","verify","restore"].includes(mode))
 if(mode==="backup"){
   const inputs=[process.env.SEZAR_ACCOUNTS_DB,process.env.SEZAR_CYCLE_DB];
   if(inputs.some(path=>!path||!isAbsolute(path))||inputs[0]===inputs[1])
-    throw new Error("Specify distinct absolute paths to the two live databases. Pause application writes before backup.");
+    throw new Error("Specify distinct absolute paths to the two live databases.");
+  // node:sqlite backup() takes a consistent snapshot of each live WAL database,
+  // so the scheduled copy runs while the application is serving. The two files
+  // are separate databases and therefore may reflect moments a few milliseconds
+  // apart; the manifest and quick_check prove each snapshot is complete.
   inputs.forEach((source,index)=>check(source,files[index]));
   crossCheck(inputs[0],inputs[1]);
   // Writer locks on both files before any copy: the pair is captured between two
