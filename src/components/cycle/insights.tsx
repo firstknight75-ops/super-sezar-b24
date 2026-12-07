@@ -7,58 +7,57 @@ import {
 } from "recharts";
 import {axisProps, gridProps, palette} from "@/lib/chart-theme";
 import {age, cities, daysFrom, loss, topics, terminal, type Case} from "@/lib/cycle/domain";
+import {GeoCanvas} from "./geo-map";
+import {CITY_POINTS, CYCLE_CITY_TO_PROVINCE, countryGeo, DEFAULT_COUNTRY} from "@/lib/geo/registry";
+import {projectPoint} from "@/lib/geo/projection";
 
 const nf = new Intl.NumberFormat("ar-IQ", {maximumFractionDigits: 1});
 const money = (value:number) => nf.format(value);
 
 export type MapCity = {
-  name:string; x:number; y:number;
+  name:string; province:string; x:number; y:number;
   openCases:number; redCases:number;
   gapMillion:number; visits?:number; visitDebtMillion?:number; visitRiskMillion?:number;
 };
 
-/* ————— خريطة العراق —————
-   إطار تقريبي مبسّط للحدود (ليس خريطة مساحية دقيقة) ومواقع المدن من مصفوفة cities.
-   حجم الدائرة = فجوة المساهمة المفتوحة، واللون = أعلى خطورة في المدينة. */
-const IRAQ_BORDER = "M31,7 L39,4 L46,6 L52,4 L57,6 L62,5 L67,9 L72,10 L78,14 L82,20 L83,27 L79,33 L83,39 L86,47 L82,54 L77,59 L80,66 L85,72 L84,79 L79,85 L81,89 L75,94 L69,90 L64,84 L58,78 L53,71 L49,65 L43,61 L39,53 L35,45 L31,37 L28,27 L27,17 L29,11 Z";
-const TIGRIS = "M42,12 C46,20 50,30 53,40 C55,48 54,58 58,66 C63,74 70,80 74,88";
-const EUPHRATES = "M30,20 C36,30 40,38 44,46 C48,54 50,60 49,68 C48,76 56,84 64,89";
-
 const severityColor = (red:number, amber:number) => red ? palette.red : amber ? palette.amber : palette.emerald;
 
+/* ————— خريطة العراق الجغرافية —————
+   حدود المحافظات من geoBoundaries (ADM1) بإسقاط Web Mercator، ومواقع المدن بإحداثياتها الحقيقية.
+   حجم الدائرة = فجوة المساهمة المفتوحة، واللون = أعلى خطورة، والحلقة المتقطعة = زيارات معرّضة. */
 export function IraqMap({cityData, onCityClick, selectedCity, height=320}:{cityData:MapCity[]; onCityClick?:(city:string)=>void; selectedCity?:string; height?:number}) {
+  const country = countryGeo(DEFAULT_COUNTRY);
   const maxGap = Math.max(1, ...cityData.map(c=>c.gapMillion));
   const maxVisits = Math.max(1, ...cityData.map(c=>c.visits??0));
-  return <figure className="cc-panel" style={{padding:12}} aria-label="خريطة توزيع القضايا على مدن العراق">
-    <svg viewBox="-4 0 96 100" style={{width:"100%",height,display:"block"}} role="img" aria-label="خريطة العراق التوضيحية">
-      <defs>
-        <radialGradient id="map-bg" cx="50%" cy="45%" r="65%">
-          <stop offset="0%" stopColor="#faf7ef"/><stop offset="100%" stopColor="#efe9da"/>
-        </radialGradient>
-      </defs>
-      <path d={IRAQ_BORDER} fill="url(#map-bg)" stroke="#c9bfa4" strokeWidth={0.8}/>
-      <path d={TIGRIS} fill="none" stroke="#9db8c9" strokeWidth={0.7} strokeDasharray="2 1.6" opacity={0.85}/>
-      <path d={EUPHRATES} fill="none" stroke="#9db8c9" strokeWidth={0.7} strokeDasharray="2 1.6" opacity={0.85}/>
-      {cityData.map(city=>{
-        const r = 3 + 4.5*Math.sqrt(city.gapMillion/maxGap);
-        const fill = severityColor(city.redCases, city.openCases - city.redCases);
-        const active = selectedCity === city.name;
-        const visitR = city.visits ? 1.4 + 2.4*(city.visits/maxVisits) : 0;
-        return <g key={city.name} transform={`translate(${city.x},${city.y})`}
-          onClick={()=>onCityClick?.(city.name)} style={{cursor:onCityClick?"pointer":"default"}}>
-          {active && <circle r={r+2.6} fill="none" stroke={palette.role} strokeWidth={0.7} strokeDasharray="1.6 1.2"/>}
-          {visitR>0 && <circle r={r+visitR+1.4} fill="none" stroke={palette.teal} strokeWidth={0.55} opacity={0.7}/>}
-          <circle r={r} fill={fill} opacity={0.82} stroke="#fff" strokeWidth={0.5}>
-            <title>{city.name+" · قضايا مفتوحة "+city.openCases+" · فجوة "+money(city.gapMillion)+" مليون د.ع"+(city.visits?" · زيارات معرّضة "+city.visits:"")}</title>
-          </circle>
-          <text y={-r-1.6} textAnchor="middle" fontSize={3.4} fill="#3d3829" style={{fontWeight:600}}>{city.name}</text>
-          {city.openCases>0 && <text y={r+4} textAnchor="middle" fontSize={3} fill="#6f7a89">{city.openCases+" قضية"}</text>}
-        </g>;
-      })}
-    </svg>
+  const values = new Map(country.provinces.map(province=>{
+    const city = cityData.find(item=>item.province===province.code);
+    const severity = city ? (city.redCases ? "red" as const : city.openCases ? "amber" as const : "green" as const) : null;
+    return [province.code, {
+      value: city ? city.gapMillion : null,
+      severity,
+      label: city ? `${city.name} — ${city.openCases} قضية · فجوة ${money(city.gapMillion)} مليون د.ع` : "لا قضايا في نطاق الحساب",
+    }];
+  }));
+  const markers = cityData.map(city=>{
+    const r = 4 + 9*Math.sqrt(city.gapMillion/maxGap);
+    return {
+      id: city.name, x: city.x, y: city.y, r,
+      color: severityColor(city.redCases, city.openCases-city.redCases),
+      label: `${city.name} · قضايا مفتوحة ${city.openCases} · فجوة ${money(city.gapMillion)} مليون د.ع${city.visits?` · زيارات معرّضة ${city.visits}`:""}`,
+      ring: city.visits ? r + 2.4 + 2.6*(city.visits/maxVisits) : undefined,
+      name: city.name, showName: true,
+      onClick: onCityClick ? ()=>onCityClick(city.name) : undefined,
+    };
+  });
+  const active = cityData.find(city=>city.name===selectedCity);
+  return <figure className="cc-panel" style={{padding:12,maxWidth:660,marginInline:"auto"}} aria-label="خريطة العراق — القضايا وفجوة المساهمة">
+    <GeoCanvas country={country} layer="issues" values={values} height={height} showCityLabels={false} emptyFill="plain" markerScale={2.4} showProvinceLabels={false}
+      activeProvince={active?.province ?? null} detail={null} overlay="none" markers={markers}
+      onProvince={(code)=>{ if(!code) return; const city=cityData.find(item=>item.province===code); if(city) onCityClick?.(city.name); }}/>
     <figcaption style={{fontSize:12,color:"#6f7a89",marginTop:8,lineHeight:1.7}}>
-      حجم الدائرة = فجوة المساهمة المفتوحة · اللون = أعلى خطورة (أحمر/عنبري/أخضر) · الحلقة الزرقاء = زيارات معرّضة للخطر.
-      {onCityClick && " انقر مدينة لتصفية القضايا حسبها."} الإطار توضيحي مبسّط وليس خريطة مساحية دقيقة.
+      حجم الدائرة = فجوة المساهمة المفتوحة · اللون = أعلى خطورة (أحمر/عنبري/أخضر) · الحلقة المتقطعة الزرقاء = زيارات معرّضة للخطر.
+      {onCityClick && " انقر مدينة لتصفية القضايا حسبها."}
+      الحدود: geoBoundaries ADM1 (CC0 1.0) مبسطة للعرض، ومواقع المدن بإحداثياتها الحقيقية.
     </figcaption>
   </figure>;
 }
@@ -236,14 +235,19 @@ export function OutcomeCompareChart({cases, height=250}:{cases:Case[]; height?:n
   </ResponsiveContainer>;
 }
 
-/* تجميع المدن للخريطة من القضايا والزيارات */
+/* تجميع المدن للخريطة من القضايا والزيارات — الموضع من إحداثيات المدينة الحقيقية */
 export function buildCityData(cases:Case[], visits?:Array<{city:string;risk:number;debt:number}>):MapCity[] {
   const open = cases.filter(c=>!terminal(c));
+  const country = countryGeo(DEFAULT_COUNTRY);
   return cities.map(city=>{
     const rows = open.filter(c=>c.city===city.name);
     const cityVisits = visits?.filter(v=>v.city===city.name)??[];
+    const province = CYCLE_CITY_TO_PROVINCE[city.name] ?? "";
+    const point = CITY_POINTS[province];
+    const [x,y] = point ? projectPoint(country.projection, point.lon, point.lat)
+      : country.provinces.find(item=>item.code===province)?.centroid ?? [0,0];
     return {
-      name:city.name, x:city.x, y:city.y,
+      name:city.name, province, x, y,
       openCases:rows.length,
       redCases:rows.filter(c=>c.severity==="red").length,
       gapMillion:Math.round(rows.reduce((n,c)=>n+loss(c)*c.margin,0)/1e6*10)/10,
