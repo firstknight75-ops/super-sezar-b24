@@ -3,7 +3,7 @@ import { terminal } from "./domain";
 
 export type CaseAction =
   | "request-opinion" | "finance-review" | "approve" | "reject"
-  | "change" | "assign" | "proof" | "measure" | "retry" | "stop" | "set-period";
+  | "change" | "assign" | "reassign" | "proof" | "measure" | "retry" | "stop" | "set-period";
 
 export type RejectionReason =
   "wrong-stage" | "wrong-role" | "guard-failed" | "version-conflict";
@@ -34,6 +34,7 @@ export const TRANSITIONS: Transition[] = [
   { action: "request-opinion", from: "proposed", to: "proposed", roles: (r) => r === "gm" },
   { action: "finance-review", from: "proposed", to: "proposed", roles: (r) => r === "gm" },
   { action: "assign", from: "approved", to: "assigned", roles: (r) => r === "gm" },
+  { action: "reassign", from: "assigned", to: "assigned", roles: (r) => r === "gm" },
   { action: "proof", from: "assigned", to: "assigned",
     roles: (r, accountId, c) => {
       if (r !== "sales") return c.tasks.some((t) => t.role === r && (!t.ownerId || t.ownerId === accountId));

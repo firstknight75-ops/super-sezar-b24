@@ -32,7 +32,8 @@ export const palette = {
 } as const;
 
 export const axisProps = {
-  tick: { fill: "var(--ink-3)", fontSize: 12 },
+  // نص المحاور 11px = --text-caption، ويطابق مواصفة الهوية الأصلية للرسوم.
+  tick: { fill: "var(--ink-3)", fontSize: 11 },
   tickLine: false,
   axisLine: { stroke: "var(--line)" },
 } as const;

@@ -268,6 +268,21 @@ export function db(){
         BEGIN SELECT RAISE(ABORT,'immutable'); END;
       CREATE TRIGGER IF NOT EXISTS observation_revisions_no_delete BEFORE DELETE ON observation_revisions
         BEGIN SELECT RAISE(ABORT,'immutable'); END;
+      CREATE TABLE IF NOT EXISTS task_notifications(
+        id TEXT PRIMARY KEY,
+        dedupe_key TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL,
+        case_id TEXT NOT NULL,
+        task_role TEXT NOT NULL,
+        due TEXT NOT NULL,
+        recipient_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        read_at TEXT,
+        resolved_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS task_notifications_recipient ON task_notifications(recipient_id,created_at DESC);
       CREATE TABLE IF NOT EXISTS detection_policy(
         detection_id TEXT PRIMARY KEY REFERENCES detections(id), rule TEXT NOT NULL
       );

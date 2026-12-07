@@ -309,6 +309,9 @@ export function logout(request: Request) {
   if (token) database().prepare("DELETE FROM sessions WHERE token=?").run(tokenHash(token));
   return respond({ user: null }, 200, { "Set-Cookie": cookie(request, "", 0) });
 }
+export function activeAccounts() {
+  return database().prepare("SELECT * FROM accounts WHERE active=1 ORDER BY rowid").all().map(row=>parse(row));
+}
 export function accountList() {
   const db = database();
   return {

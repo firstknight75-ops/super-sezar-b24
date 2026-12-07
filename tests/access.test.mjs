@@ -23,6 +23,10 @@ test("account changes persist, isolate each identity and restrict active session
     assert.equal((await request("access/users")).status,401);
     assert.equal((await request("access/users",originalSales)).status,403);
     assert.equal((await request("cycle",admin)).status,403);
+    // سجل تمارين الاستيراد مقصور على مصادر البيانات، ويُرفض قبل الوصول إلى القاعدة.
+    assert.equal((await request("import-runs")).status,401);
+    assert.equal((await request("import-runs",originalSales)).status,403);
+    assert.equal((await request("import-runs",admin,{run:{}})).status,422);
     assert.equal((await request("access/users",admin,{action:"active",id:"U-001",active:false})).status,403);
     assert.equal((await request("access/users",admin,{action:"permission",id:"U-002",key:"users_admin",granted:true})).status,422);
     // The app manager sets permissions and the city scope for every account,
@@ -41,6 +45,7 @@ test("account changes persist, isolate each identity and restrict active session
     assert.equal((await request("access/users",admin,{action:"permission",id:"U-001",key:"rules_admin",granted:false})).status,200);
     assert.ok(!(await (await request("access/session",owner)).json()).user.permissions.includes("rules_admin"));
     assert.equal((await request("access/permissions",admin,{action:"restore"})).status,403);
+    assert.equal((await request("access/permissions",originalSales,{action:"restore"})).status,403);
     const restored = await request("access/permissions",owner,{action:"restore"});
     assert.equal(restored.status,200);
     const restoredUser = (await restored.json()).user;

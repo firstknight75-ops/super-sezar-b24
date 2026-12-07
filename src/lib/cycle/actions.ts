@@ -95,6 +95,17 @@ export function apply(state:State, command:Record<string,unknown>,today:string,a
         task.due=due;
       }
       c.assignedAt=today;c.stage="assigned"; event(c,actorName,at,"تكليف التنفيذ",c.tasks.map(x=>x.owner+" · "+x.due).join("، "));
+    } else if(action==="reassign") {
+      need(c.stage==="assigned","إعادة الإسناد متاحة أثناء التنفيذ فقط.",409);
+      const task=c.tasks.find(x=>x.role===command.taskRole);
+      need(task,"المهمة غير موجودة.",404);
+      need(!task.proof&&!task.completedAt,"لا تُعاد مهمة أُثبت تنفيذها.",409);
+      task.owner=note(command.owner,"اسم المكلف");
+      task.ownerId=typeof command.ownerId==="string"?command.ownerId:undefined;
+      const due=command.due;
+      need(typeof due==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(due)&&due>=today&&due<=daysFrom(today,90),"موعد التكليف يجب أن يقع خلال 90 يوماً قادمة.");
+      task.due=due;
+      event(c,actorName,at,"إعادة إسناد المهمة",roles[task.role].label+" · "+task.owner+" · "+task.due);
     } else if(action==="proof") {
       need(c.stage==="assigned","لا توجد مهمة مفتوحة لإثبات التنفيذ.",409);
       const task=c.tasks.find(x=>x.role===actor);

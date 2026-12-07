@@ -1,9 +1,10 @@
 import {actionPermission,effectiveCycleRole} from "@/lib/access/cycle-commands";
-import { AccessError, executionAccount, findSalesAccount, bodyOf, failed, requirePrincipal, respond } from "@/lib/access/server";
+import { AccessError, activeAccounts, executionAccount, findSalesAccount, bodyOf, failed, requirePrincipal, respond } from "@/lib/access/server";
 import { allowed, assignedSales, caseReadKeys, mayReadCase } from "@/lib/access/policy";
 import { CycleError } from "@/lib/cycle/actions";
 import { TransitionRejection } from "@/lib/cycle/transitions";
 import { readState, transact } from "@/lib/cycle/repository";
+import { notificationsFor, scanOverdueTasks } from "@/lib/cycle/notifications";
 import type { AppUser } from "@/lib/dcb/types";
 
 export const runtime = "nodejs";
@@ -27,7 +28,14 @@ export function GET(request: Request) {
   try {
     const user = requirePrincipal(request);
     if (![...caseReadKeys, "reps" as const].some(key => allowed(user, key))) throw new AccessError(403, "سجل القرار غير متاح لحسابك.");
-    return respond(visible(user, readState()));
+    const state=readState();
+    // الفحص هنا متكرر لكنه آمن: المفتاح الفريد يمنع أي إشعار مكرر بعد إعادة التشغيل
+    // أو تشغيل الفحص بالتزامن، والإغلاق يتبع اكتمال المهمة أو إعادة إسنادها.
+    scanOverdueTasks(state.cases,state.today,activeAccounts().map(item=>({
+      id:item.id,role:item.role,name:item.name,username:item.username,
+      tasks:allowed(item,"tasks"),approvals:allowed(item,"approvals"),cities:item.cities??[],
+    })));
+    return respond({...visible(user, state),notifications:notificationsFor(user.id)});
   } catch (error) { return failed(error); }
 }
 export async function POST(request: Request) {
@@ -67,6 +75,25 @@ export async function POST(request: Request) {
         if(live&&row.role==="sales"&&!account)throw new AccessError(422,"اكتب اسم دخول حساب مبيعات فعّال.");
         return {role:row.role,owner,due:row.due,ownerId:account?.id};
       });
+    }
+    if(data.action==="reassign"&&typeof data.taskRole==="string"){
+      const state=readState();
+      const record=state.cases.find(item=>item.id===data.id);
+      const task=record?.tasks.find(item=>item.role===data.taskRole);
+      if(!record||!task)throw new AccessError(404,"المهمة غير موجودة.");
+      const owner=typeof data.owner==="string"?data.owner.trim():"";
+      if(state.mode==="live"&&process.env.SEZAR_COMMERCIAL==="1"){
+        const assignee=executionAccount(owner);
+        const role=task.role==="operations"||task.role==="marketing"?"commercial":task.role;
+        if(!assignee||assignee.role!==role||!allowed(assignee,"tasks")||
+          (assignee.cities?.length&&!assignee.cities.includes(record.city)))
+          throw new AccessError(422,"اختر اسم دخول حساب فعّال يملك صلاحية تنفيذ المهمة في مدينة القضية.");
+        data.ownerId=assignee.id;
+      } else {
+        const account=task.role==="sales"?findSalesAccount(owner):null;
+        if(state.mode==="live"&&task.role==="sales"&&!account)throw new AccessError(422,"اكتب اسم دخول حساب مبيعات فعّال.");
+        if(account)data.ownerId=account.id;
+      }
     }
     if(data.action==="finance-review"&&user.role!=="finance")throw new AccessError(403,"المراجعة من اختصاص المالية.");
     const role = effectiveCycleRole(user,key,data);
