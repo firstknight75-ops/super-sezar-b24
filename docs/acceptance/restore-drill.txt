@@ -1,0 +1,39 @@
+{
+  "pass": true,
+  "source": "/tmp/drill-input2",
+  "work": "/tmp/sezar-drill-final",
+  "restored": "/tmp/sezar-drill-final/restored",
+  "health": {
+    "ready": true,
+    "database": true,
+    "administrator": true,
+    "mode": "live"
+  },
+  "login": "verified",
+  "readCaseCount": 1,
+  "readAccountCount": 403,
+  "compared": {
+    "accounts": 5,
+    "activeAdmins": 2,
+    "permissions": "509fd8ca2af6deed8faf14b66688b7ec6b56b164a78c439adcd9a2dc5d2ae4e6",
+    "cities": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "casesByStage": {
+      "closed": 1
+    },
+    "evidence": "bfab1e0dff6e3f9f24c3685e12efd4338c3ca31b433dc349a07e93f9f96e3562",
+    "decisionActions": {
+      "إثبات التنفيذ": 2,
+      "إغلاق بالأثر": 1,
+      "اعتماد الخطة": 1,
+      "اكتشاف انحراف": 1,
+      "تكليف التنفيذ": 1,
+      "قياس الأثر": 1
+    },
+    "approvals": "f7650be2182008cf5509ee61aeaa22d52e1118e4292dee04d5ce696034afbabd",
+    "fundedShares": 0,
+    "notices": 0,
+    "importRuns": 80,
+    "importRunDigest": "3cd388b08f7252019bf1a2154868d4ca144909dcc354a50e1a6454163d8106eb"
+  }
+}
+PASS restored pair matches the source record; inspect /tmp/sezar-drill-final/restored

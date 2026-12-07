@@ -58,6 +58,9 @@ test("portfolio requires a measurable KR, preserves strategy permissions and opt
     assert.equal(plan.base.synergy,3);
     assert.equal(plan.base.secondaryImpact,3);
     assert.equal(plan.reduced.limit,64);
+    // خمسة مرشحين: الحل الدقيق، والواجهة تعرض الحد الذي ينتقل بعده إلى التقريبي.
+    assert.equal(plan.method,"exact");
+    assert.equal(plan.candidateLimit,100);
     assert.deepEqual(plan.reduced.items.map(item=>item.id),[alternative.id]);
     assert.equal(plan.reduced.secondaryImpact,0.5);
     assert.equal(plan.missingEstimates,1);

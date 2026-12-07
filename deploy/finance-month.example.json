@@ -1,0 +1,26 @@
+{
+  "fields": {
+    "reconciliation.sourceRevenue": 41850000,
+    "reconciliation.sourceExpense": 12500000,
+    "reconciliation.returnRevenue": 350000,
+    "reconciliation.incomplete": 0
+  },
+  "rows": [
+    {
+      "branch": "BR-BAS",
+      "product": "SKU-01",
+      "revenue": 4000,
+      "returns": 0,
+      "returnedUnits": 0,
+      "expense": 250,
+      "units": 4,
+      "targetUnits": 5,
+      "targetRevenue": 5000,
+      "budgetExpense": 300
+    }
+  ],
+  "missing": {
+    "count": 0,
+    "rows": []
+  }
+}

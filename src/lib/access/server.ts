@@ -162,7 +162,13 @@ function throttle(user:AppUser,route:string){
 export function sameOrigin(request: Request) {
   if (request.method === "GET" || request.method === "HEAD" || request.method === "OPTIONS") return;
   const message = "افتح سيزار من نفس الموقع لإرسال الطلب.";
-  if (request.headers.get("sec-fetch-site") === "cross-site") throw new AccessError(403, message);
+  const site = request.headers.get("sec-fetch-site");
+  if (site === "cross-site") throw new AccessError(403, message);
+  // Browsers set this header themselves and cannot be made to forge it. A reverse
+  // proxy may rewrite Host to an internal address (the cloud preview tunnel sends
+  // 10.x:3000 while Origin keeps the public host), so the Origin/Host comparison
+  // below cannot settle a request the browser already reports as same-origin.
+  if (site === "same-origin") return;
   const origin = request.headers.get("origin");
   if (!origin) return;
   let originHost = "";
@@ -308,6 +314,9 @@ export function logout(request: Request) {
   const token = readToken(request);
   if (token) database().prepare("DELETE FROM sessions WHERE token=?").run(tokenHash(token));
   return respond({ user: null }, 200, { "Set-Cookie": cookie(request, "", 0) });
+}
+export function activeAccounts() {
+  return database().prepare("SELECT * FROM accounts WHERE active=1 ORDER BY rowid").all().map(row=>parse(row));
 }
 export function accountList() {
   const db = database();

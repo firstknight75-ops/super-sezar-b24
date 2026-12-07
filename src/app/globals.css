@@ -3,6 +3,9 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* حجزُ شريط التمرير دائمًا يمنع انزياح الشريط الجانبي 15px بين شاشة وأخرى. */
+html { scrollbar-gutter: stable; }
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

@@ -50,6 +50,7 @@ test("a paired backup restores both databases and rejects a tampered copy", asyn
     await run("verify", snapshot, undefined, env);
     const manifest = JSON.parse(await readFile(join(snapshot, "manifest.json"), "utf8"));
     assert.equal(manifest.version, 1);
+    assert.equal(manifest.consistency, "paired-writer-lock");
     assert.deepEqual(Object.keys(manifest.sha256).sort(), ["accounts.sqlite", "decision-cycle.sqlite"]);
 
     const restored = join(folder, "restored");
@@ -76,6 +77,17 @@ test("a paired backup restores both databases and rejects a tampered copy", asyn
     const rejected = join(folder, "rejected");
     await assert.rejects(run("restore", snapshot, rejected, env), /Checksum mismatch: accounts\.sqlite/);
     await assert.rejects(readFile(join(rejected, "accounts.sqlite")));
+
+    // The pair is checked together: a decision row whose owner is missing from the
+    // account database fails the backup instead of restoring a broken case.
+    const orphan = new DatabaseSync(cycle);
+    try {
+      orphan.exec(`CREATE TABLE case_tasks(case_id TEXT NOT NULL, role TEXT NOT NULL, owner TEXT NOT NULL, ownerId TEXT);
+        INSERT INTO case_tasks VALUES('case-1','sales','مستخدم محذوف','ghost');`);
+    } finally { orphan.close(); }
+    const broken = join(folder, "broken");
+    await assert.rejects(run("backup", broken, undefined, env), /Account references missing from the decision database: case_tasks\.ownerId=ghost/);
+    await assert.rejects(readFile(join(broken, "manifest.json")));
   } finally {
     await rm(folder, { recursive: true, force: true });
   }

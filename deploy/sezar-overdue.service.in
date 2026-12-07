@@ -1,0 +1,17 @@
+[Unit]
+Description=SUPER SEZAR overdue notification sweep
+Documentation=file://@APP_DIR@/docs/COMMERCIAL_RUNBOOK_AR.md
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=@APP_DIR@/scripts/overdue-sweep.mjs
+
+[Service]
+Type=oneshot
+User=@USER@
+Group=@GROUP@
+WorkingDirectory=@APP_DIR@
+EnvironmentFile=@ENV@
+ExecStart=@NODE@ @APP_DIR@/scripts/overdue-sweep.mjs
+Nice=10
+# The runner records the outcome; a non-zero exit marks the timer unit failed
+# while keeping the previous successful run and the failure count on disk.

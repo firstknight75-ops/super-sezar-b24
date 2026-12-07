@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Calculator, ClipboardCheck } from "lucide-react";
 import { Button as LegacyButton } from "@/components/ui/button";
-import { stages, legacyCaseIds, terminal, type Case, type Role, type State } from "@/lib/cycle/domain";
+import { stages, roles, legacyCaseIds, terminal, type Case, type Role, type State } from "@/lib/cycle/domain";
 import type { Role as AppRole } from "@/lib/dcb/types";
 import { allowed, mayReadCase } from "@/lib/access/policy";
 import { useDcb } from "@/lib/dcb/store";
@@ -139,6 +139,12 @@ export function IntegratedCase({appRole,openCore}:{appRole:AppRole;openCore:(ope
     {record&&appRole==="finance"&&record.stage==="proposed"&&account&&allowed(account,"approvals")&&<form className="cc-panel cc-form" onSubmit={e=>{e.preventDefault();void send({id:record.id,version:record.version,action:"finance-review",note:new FormData(e.currentTarget).get("note")});}}><label>أثر الخطة على الهامش والسيولة<textarea name="note" required maxLength={250}/></label><button className="cc-btn" disabled={busy}>ارفع الرأي المالي للمالك</button></form>}
     {record&&appRole==="commercial"&&record.stage==="proposed"&&account&&allowed(account,"approvals")&&<form className="cc-panel cc-form" onSubmit={e=>{e.preventDefault();void send({id:record.id,version:record.version,action:"change",note:new FormData(e.currentTarget).get("plan")});}}><label>الخطة المقترحة<textarea key={record.version} name="plan" required maxLength={250} defaultValue={record.plan}/></label><button className="cc-btn" disabled={busy}>احفظ التعديل للمالك</button></form>}
   </>;
+  const reassignForm=record&&record.stage==="assigned"&&appRole==="gm"&&account&&allowed(account,"approvals")?<form className="cc-panel cc-form" key={record.version} onSubmit={e=>{e.preventDefault();const values=new FormData(e.currentTarget);void send({id:record.id,version:record.version,action:"reassign",role:"gm",taskRole:values.get("taskRole"),owner:values.get("owner"),due:values.get("due")});}}>
+    <label>المهمة المراد إعادة إسنادها<select name="taskRole">{record.tasks.filter(task=>!task.completedAt&&!task.proof).map(task=><option key={task.role} value={task.role}>{roles[task.role].label} · {task.owner}</option>)}</select></label>
+    <label>الحساب المكلّف الجديد<input name="owner" maxLength={90} required/></label>
+    <label>الموعد الجديد<input type="date" name="due" min={state?.today} required/></label>
+    <button className="cc-btn" disabled={busy}>أعد إسناد المهمة</button>
+  </form>:null;
   const periodForm=record&&!record.periodDays&&!terminal(record)&&account&&(appRole==="gm"||record.tasks.some(t=>t.ownerId===account.id))?<form className="cc-panel cc-form" onSubmit={e=>{e.preventDefault();const values=new FormData(e.currentTarget);void send({id:record.id,version:record.version,action:"set-period",periodDays:Number(values.get("periodDays"))});}}>
     <label>مدة الرصد (أيام)<input name="periodDays" type="number" min="1" max="366" step="1" required/></label>
     <p className="cc-muted">هذه مدة، لا فترة موثّقة بتاريخ ومرجع (قيد التحديث في إصدار المفهوم القادم).</p>
@@ -162,7 +168,7 @@ export function IntegratedCase({appRole,openCore}:{appRole:AppRole;openCore:(ope
     </div>
     <Feedback/>
     {record?.offer&&state?.cases.filter(p=>p.id!==record.id&&p.stage==="closed"&&p.offer?.channel===record.offer?.channel&&p.city===record.city&&p.product===record.product&&p.measures.length&&p.measures.at(-1)!.actual<p.budget).map(p=><div className="cc-feedback" key={p.id}>عرض مماثل انتهى بخسارة · <Link href={"/cases/"+encodeURIComponent(p.id)}>راجع {p.title}</Link></div>)}
-    {record&&state?<CaseView key={record.id} forms={<>{periodForm}{reviewForms}</>} toolbar={toolbar} c={record} role={appRole==="sales"&&!record.tasks.some(t=>t.role==="sales"&&(t.owner===account?.name||t.owner===account?.username))?"observer":perspective} today={state.today} demoExempt={state.demoExemptProofSeparation}
+    {record&&state?<CaseView key={record.id} forms={<>{reassignForm}{periodForm}{reviewForms}</>} toolbar={toolbar} c={record} role={appRole==="sales"&&!record.tasks.some(t=>t.role==="sales"&&(t.owner===account?.name||t.owner===account?.username))?"observer":perspective} today={state.today} demoExempt={state.demoExemptProofSeparation}
       send={payload=>perspective==="observer"?Promise.resolve():send({...payload,role:perspective})} busy={busy}
       permissions={{ decide: !!account && allowed(account, "approvals"), tasks: !!account && allowed(account, "tasks") && (perspective==="gm"||!record.tasks.find(task=>task.role===perspective)?.ownerId||record.tasks.some(task=>task.role===perspective&&task.ownerId===account.id)),
         stop: !!account && allowed(account, "pricing") }}

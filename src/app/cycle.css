@@ -71,7 +71,7 @@
 .cc-steps li:first-child::after{display:none}
 .cc-steps li span{position:relative;z-index:1;display:grid;place-items:center;width:27px;height:27px;border-radius:50%;background:#fff;border:2px solid var(--line);font-weight:700;font-size:12.5px;color:var(--ink-3)}
 .cc-steps li.done{color:var(--ink-2)}.cc-steps li.done span{background:var(--ok);border-color:var(--ok);color:#fff}.cc-steps li.done::after,.cc-steps li.active::after{background:var(--ok)}
-.cc-steps li.active{color:var(--ink);font-weight:700}.cc-steps li.active span{background:var(--role);border-color:var(--role);color:#fff;box-shadow:0 0 0 4px var(--role-soft)}
+.cc-steps li.active{color:var(--ink);font-weight:700}.cc-steps li.active span{background:var(--action);border-color:var(--action);color:#fff;box-shadow:0 0 0 4px var(--role-soft)}
 
 /* الأدوار والفريق */
 .cc-layers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}

@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # Release branches run the same three checks before they are proposed for main.
+    branches: [main, release-*]
   pull_request:
 
 concurrency:

@@ -30,6 +30,27 @@ async function clone(source,target,file){
   await chmod(target,0o600);
   check(target,file);
 }
+// The two databases reference each other (task owners, log actors, notification
+// recipients). A pair copied at different moments can restore a case whose owner
+// no longer exists, so the pair is verified together, not file by file.
+function crossCheck(accountsPath,cyclePath){
+  const accounts=new DatabaseSync(accountsPath,{readOnly:true});
+  const cycle=new DatabaseSync(cyclePath,{readOnly:true});
+  const has=(db,name)=>!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
+  try{
+    const ids=new Set(accounts.prepare("SELECT id FROM accounts").all().map(row=>String(row.id)));
+    const refs=[];
+    if(has(cycle,"case_tasks"))refs.push(["case_tasks","ownerId"]);
+    if(has(cycle,"decision_log"))refs.push(["decision_log","actor_id"]);
+    if(has(cycle,"task_notifications"))refs.push(["task_notifications","assignee_id"]);
+    if(has(cycle,"notification_recipients"))refs.push(["notification_recipients","account_id"]);
+    const dangling=[];
+    for(const [table,column] of refs)
+      for(const row of cycle.prepare(`SELECT DISTINCT "${column}" AS ref FROM ${table} WHERE "${column}" IS NOT NULL`).all())
+        if(!ids.has(String(row.ref)))dangling.push(`${table}.${column}=${row.ref}`);
+    if(dangling.length)throw new Error("Account references missing from the decision database: "+dangling.slice(0,5).join(", "));
+  }finally{accounts.close();cycle.close();}
+}
 async function verify(folder){
   const manifest=JSON.parse(await readFile(join(folder,"manifest.json"),"utf8"));
   if(manifest.version!==1)throw new Error("Unsupported backup manifest.");
@@ -38,6 +59,7 @@ async function verify(folder){
     if(await digest(path)!==manifest.sha256?.[file])throw new Error("Checksum mismatch: "+file);
     check(path,file);
   }
+  crossCheck(join(folder,files[0]),join(folder,files[1]));
 }
 
 process.umask(0o077);
@@ -53,14 +75,26 @@ if(mode==="backup"){
   // are separate databases and therefore may reflect moments a few milliseconds
   // apart; the manifest and quick_check prove each snapshot is complete.
   inputs.forEach((source,index)=>check(source,files[index]));
+  crossCheck(inputs[0],inputs[1]);
+  // Writer locks on both files before any copy: the pair is captured between two
+  // writes, so a scheduled backup taken while the app runs stays consistent.
+  const locks=inputs.map(source=>{
+    const db=new DatabaseSync(source);
+    db.exec("PRAGMA busy_timeout=10000; BEGIN IMMEDIATE");
+    return db;
+  });
   await mkdir(folder,{mode:0o700});
   const sha256={};
-  for(const [index,file] of files.entries()){
-    const path=join(folder,file);
-    await clone(inputs[index],path,file);
-    sha256[file]=await digest(path);
+  try{
+    for(const [index,file] of files.entries()){
+      const path=join(folder,file);
+      await clone(inputs[index],path,file);
+      sha256[file]=await digest(path);
+    }
+  }finally{
+    for(const lock of locks){try{lock.exec("ROLLBACK");}finally{lock.close();}}
   }
-  await writeFile(join(folder,"manifest.json"),JSON.stringify({version:1,at:new Date().toISOString(),sha256},null,2),{flag:"wx",mode:0o600});
+  await writeFile(join(folder,"manifest.json"),JSON.stringify({version:1,at:new Date().toISOString(),consistency:"paired-writer-lock",sha256},null,2),{flag:"wx",mode:0o600});
 }
 await verify(folder);
 if(mode==="restore"){

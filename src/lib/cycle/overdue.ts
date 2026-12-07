@@ -2,8 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 import type { AppUser } from "@/lib/dcb/types";
 import type { OverdueNotice, Role } from "./domain";
 
-/** تنبيه عند تجاوز الموعد بيوم، وتصعيد أول بعد ٣ أيام، وتصعيد نهائي بعد ٧ أيام. */
-export const overdueEscalationDays = { notice: 1, first: 3, final: 7 } as const;
+/** تنبيه عند تجاوز الموعد بيوم، وتصعيد أول بعد يومين، وتصعيد نهائي بعد ٧ أيام. */
+export const overdueEscalationDays = { notice: 1, first: 2, final: 7 } as const;
 export const overdueLevelLabels: Record<1 | 2 | 3, string> = { 1: "تنبيه", 2: "تصعيد أول", 3: "تصعيد نهائي" };
 
 export function overdueLevel(daysLate: number): 1 | 2 | 3 {

@@ -3,7 +3,7 @@ import type {AppUser,PermissionKey} from "@/lib/dcb/types";
 
 export function actionPermission(action: unknown): PermissionKey {
   if (action === "visits-assign" || action === "visit-proof") return "reps";
-  if (action === "approve" || action === "reject" || action === "change" || action === "assign") return "approvals";
+  if (action === "approve" || action === "reject" || action === "change" || action === "assign" || action === "reassign") return "approvals";
   if((action==="finance-review"||action==="request-opinion"))return "approvals";
   if (action === "stop") return "pricing";
   if (action === "measure" || action === "proof" || action === "retry" || action === "set-period") return "tasks";

@@ -3,7 +3,7 @@ import { terminal } from "./domain";
 
 export type CaseAction =
   | "request-opinion" | "finance-review" | "approve" | "reject"
-  | "change" | "assign" | "proof" | "measure" | "retry" | "stop" | "set-period";
+  | "change" | "assign" | "reassign" | "proof" | "measure" | "retry" | "stop" | "set-period";
 
 export type RejectionReason =
   "wrong-stage" | "wrong-role" | "guard-failed" | "version-conflict";
