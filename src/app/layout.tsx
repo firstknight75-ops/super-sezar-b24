@@ -6,6 +6,7 @@ import "@fontsource/ibm-plex-sans-arabic/700.css";
 import "./globals.css";
 import "./cycle.css";
 import "./erp.css";
+import "./company-map.css";
 import { Toaster } from "@/components/ui/sonner";
 
 export const metadata: Metadata = {

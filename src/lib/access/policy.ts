@@ -57,3 +57,8 @@ export const mayEditStrategy=(user:AppUser)=>mayReadStrategy(user)&&user.role===
 
 export const mayEditPortfolio=(user:AppUser)=>mayEditStrategy(user)||
   (mayReadStrategy(user)&&user.role==="commercial"&&allowed(user,"group"));
+
+// خريطة الشركة: المدير العام يرى النطاق الكامل، والمدير التجاري يرى نطاقه المسموح فقط.
+// التقييد يُطبَّق على الخادم قبل التجميع (انظر src/app/api/company-map/route.ts).
+export const mayReadCompanyMap=(user:AppUser)=>user.active&&
+  (user.role==="gm"||user.role==="commercial")&&(allowed(user,"pulse")||allowed(user,"dashboard"));

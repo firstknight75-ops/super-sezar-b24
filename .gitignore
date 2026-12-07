@@ -75,3 +75,6 @@ __pycache__/
 *.db-wal
 *.db-shm
 *.initial-logins.json
+/freebuff-sites-build/
+/.open-next/
+/.wrangler/
