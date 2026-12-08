@@ -102,6 +102,11 @@ if(mode==="restore"){
   await mkdir(target,{mode:0o700});
   for(const file of files)await clone(join(folder,file),join(target,file),file);
   const accounts=new DatabaseSync(join(target,files[0]));
-  try{accounts.exec("DELETE FROM sessions; DELETE FROM login_attempts;");}finally{accounts.close();}
+  try{
+    accounts.exec("DELETE FROM sessions; DELETE FROM login_attempts;");
+    for(const table of ["auth_rates","mfa_enrollment"])
+      if(accounts.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table))
+        accounts.exec(`DELETE FROM ${table}`);
+  }finally{accounts.close();}
 }
 console.log(mode+" verified");

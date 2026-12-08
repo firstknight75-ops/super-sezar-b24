@@ -1,3 +1,4 @@
+import {portfolioSchema} from "../portfolio/storage";
 import {raidMigration} from "@/lib/raid/migration";
 import {validDecisionIQD} from "./money";
 import {DatabaseSync, type SQLInputValue} from "node:sqlite";
@@ -175,6 +176,7 @@ export function db(){
     }
     d.exec(`
       ${raidMigration}
+      ${portfolioSchema}
       CREATE TABLE IF NOT EXISTS strategy_revisions(
         version INTEGER PRIMARY KEY, payload TEXT NOT NULL, actor TEXT NOT NULL, at TEXT NOT NULL
       );

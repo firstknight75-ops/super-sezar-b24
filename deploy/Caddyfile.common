@@ -1,0 +1,9 @@
+(sezar_https) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-X-Powered-By
+	}
+	reverse_proxy 127.0.0.1:{$SEZAR_UPSTREAM_PORT:3000} {
+		header_up X-Sezar-Client-IP {http.request.remote.host}
+	}
+}

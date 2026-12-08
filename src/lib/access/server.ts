@@ -1,20 +1,32 @@
-import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import {licenseStatus} from "../licensing/server.mjs";
+import {defaultPreferences,languages,type Language} from "./preferences";
+import {permittedPages,visibilityTarget} from "../cycle/navigation";
+import { createHash, randomBytes, randomUUID, scrypt, scryptSync, timingSafeEqual } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { isIP } from "node:net";
+import {decryptSecret,encryptSecret,generateRecoveryCodes,mfaKey,newSecret,recoveryDigest,totpStep} from "./mfa";
 import { DatabaseSync } from "node:sqlite";
-import { permissionLabels, permissionPresets, seedUsers } from "@/lib/access/seed";
+import { accountOperations, initialPermissions, permissionLabels, permissionPresets, seedUsers } from "@/lib/access/seed";
 import { CycleError } from "@/lib/cycle/actions";
 import { TransitionRejection } from "@/lib/cycle/transitions";
 import type { AppUser, PermissionKey, Role } from "@/lib/dcb/types";
-import { allowed, canGrantPermissions, canManage, isGrantable, mayRevoke, mayScopeCities } from "./policy";
+import { allowed, canCreateAccount, canGrantPermissions, canManage, canManagePageVisibility, isGrantable, mayOpenAccountManagement, mayRevoke, mayScopeCities } from "./policy";
 
 export class AccessError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
-const sessionName = "sezar_session";
+const sessionName = process.env.SEZAR_BOOTSTRAP_LOCAL_OWNER==="1"?"sezar_company_session":"sezar_session";
 const lifetime = 8 * 60 * 60;
-const dummyHash = "0".repeat(32) + ":" + "0".repeat(128);
+const scryptCost={N:131_072,r:8,p:1,maxmem:160*1024*1024};
+const passwordVersion="scrypt-v2";
+const dummyHash = passwordVersion+":"+"0".repeat(32)+":"+"0".repeat(128);
+const badLogin="اسم الدخول أو كلمة المرور غير صحيحة، أو أن الحساب معطّل.";
+const commercial=()=>process.env.SEZAR_COMMERCIAL==="1";
+const needsMfa=(role:unknown)=>commercial()&&(role==="gm"||role==="admin");
+const seconds=600;
+
 const usernamePattern = /^[a-z0-9][a-z0-9._-]{2,39}$/;
 let connection: DatabaseSync | undefined;
 
@@ -30,11 +42,12 @@ function beginRequest(request: Request) {
 }
 function logRequest(status: number, requestId: string) {
   const trace = traces.getStore();
-  if (!trace) return;
+  if (!trace || (trace.route==="/api/access/session"&&status===200)) return;
   console.log(JSON.stringify({
     requestId,
     route: trace.route,
     status,
+    ...(status===401||status===403||status===429?{event:trace.route==="/api/access/login"?"login-denied":"access-denied"}:{}),
     statusClass: `${Math.floor(status / 100)}xx`,
     latencyMs: Math.round(performance.now() - trace.startedAt),
   }));
@@ -42,11 +55,27 @@ function logRequest(status: number, requestId: string) {
 
 function hashPassword(password: string) {
   const salt = randomBytes(16).toString("hex");
-  return salt + ":" + scryptSync(password, salt, 64).toString("hex");
+  return passwordVersion+":"+salt+":"+scryptSync(password,salt,64,scryptCost).toString("hex");
+}
+function hashParts(stored:string):{salt:string;hash:string;cost:typeof scryptCost|Record<string,never>}{
+  const current=stored.startsWith(passwordVersion+":");
+  const [salt,hash]=(current?stored.slice(passwordVersion.length+1):stored).split(":");
+  return {salt,hash,cost:current?scryptCost:{}};
 }
 function matches(password: string, stored: string) {
-  const [salt, hash] = stored.split(":");
-  return timingSafeEqual(scryptSync(password, salt, 64), Buffer.from(hash, "hex"));
+  const {salt,hash,cost}=hashParts(stored);
+  return timingSafeEqual(scryptSync(password,salt,64,cost),Buffer.from(hash,"hex"));
+}
+function derive(password:string,salt:string,options:typeof scryptCost|Record<string,never>){
+  return new Promise<Buffer>((resolve,reject)=>
+    scrypt(password,salt,64,options,(error,key)=>error?reject(error):resolve(key)));
+}
+async function matchesLogin(password:string,stored:string){
+  const {salt,hash,cost}=hashParts(stored);
+  const key=await derive(password,salt,cost);
+  const valid=timingSafeEqual(key,Buffer.from(hash,"hex"));
+  if(!valid&&cost!==scryptCost)await derive(password,"0".repeat(32),scryptCost);
+  return valid;
 }
 function tokenHash(token: string) { return createHash("sha256").update(token).digest("hex"); }
 function storagePath() {
@@ -80,32 +109,44 @@ function database() {
       }
       db.exec("CREATE TABLE IF NOT EXISTS account_permissions(account TEXT REFERENCES accounts(id) ON DELETE CASCADE, permission TEXT NOT NULL, PRIMARY KEY(account,permission))");
       db.exec("CREATE TABLE IF NOT EXISTS account_cities(account TEXT REFERENCES accounts(id) ON DELETE CASCADE,city TEXT NOT NULL,PRIMARY KEY(account,city))");
+      db.exec("CREATE TABLE IF NOT EXISTS account_hidden_pages(account TEXT REFERENCES accounts(id) ON DELETE CASCADE,page TEXT NOT NULL,PRIMARY KEY(account,page))");
+      db.exec("CREATE TABLE IF NOT EXISTS account_preferences(account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,language TEXT NOT NULL,reduce_motion INTEGER NOT NULL)");
       if(legacy){
         for(const row of db.prepare("SELECT data,hash FROM former_accounts").all())upsert(db,JSON.parse(String(row.data)),String(row.hash));
         db.exec("INSERT INTO sessions SELECT * FROM former_sessions; DROP TABLE former_sessions; DROP TABLE former_accounts;");
       }
-      // Guard A (C8 Phase 1): seeding requires explicit SEZAR_BOOTSTRAP=1.
-      // Option B (double guard with NODE_ENV !== "production") was considered but is
-      // infeasible here: Next.js standalone bakes NODE_ENV=production (server.js:5),
-      // which would also block seeding in the test harness (account-fixtures) and
-      // break every access test. Defense-in-depth is provided by (a) SEZAR_BOOTSTRAP
-      // not being set in the production deploy process, and (b) the console.warn below.
-      // Risk (documented): a single misconfigured production env var (SEZAR_BOOTSTRAP=1)
-      // would re-seed the 5 known bootstrap accounts. Mitigate operationally: never set
-      // SEZAR_BOOTSTRAP in production; rotate/remove after first login.
-      // Second guard (mode-aware: SEZAR_ALLOW_SEED_IN_LIVE=1 required only when the cycle
-      // store is in live mode) is DEFERRED to C8.5: accounts DB has no access to the cycle
-      // store's metadata.mode, and coupling them would be a larger change than the
-      // defense-in-depth value. Current single guard (SEZAR_BOOTSTRAP) + console.warn +
-      // operational discipline remains the protection. Revisit in C8.5.
-      if (!db.prepare("SELECT 1 FROM accounts LIMIT 1").get() && process.env.SEZAR_BOOTSTRAP === "1") {
-        console.warn("[sezar] Seeding bootstrap accounts (SEZAR_BOOTSTRAP=1). Disable SEZAR_BOOTSTRAP after first login; never set it in production.");
-        const welcome = seedUsers.filter(user => user.active).map(user => ({
-          username: user.username, role: user.role, password: randomBytes(18).toString("base64url"),
-        }));
-        for (const user of seedUsers) {
-          const password = welcome.find(entry => entry.username === user.username)?.password || randomBytes(18).toString("base64url");
+      if(!db.prepare("PRAGMA table_info(sessions)").all().some(column=>column.name==="mfa")){
+        db.exec("ALTER TABLE sessions ADD COLUMN mfa INTEGER NOT NULL DEFAULT 0");
+      }
+      db.exec(`CREATE TABLE IF NOT EXISTS account_mfa (
+        account TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, secret TEXT NOT NULL, last_step INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS mfa_enrollment (
+          challenge TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+          secret TEXT NOT NULL, expiry INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS mfa_enrollment_expiry ON mfa_enrollment(expiry);
+        CREATE TABLE IF NOT EXISTS mfa_recovery (
+          account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, digest TEXT NOT NULL, PRIMARY KEY(account,digest));
+        CREATE TABLE IF NOT EXISTS auth_rates (key TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expiry INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS auth_rates_expiry ON auth_rates(expiry);`);
+      // Translate existing implicit account-management rights once, preserving later revocations.
+      db.exec("CREATE TABLE IF NOT EXISTS account_schema_changes (id TEXT PRIMARY KEY)");
+      if(db.prepare("INSERT OR IGNORE INTO account_schema_changes(id) VALUES ('account-operations-v1')").run().changes){
+        const backfill=db.prepare(`INSERT OR IGNORE INTO account_permissions(account,permission)
+          SELECT a.id,? FROM accounts a JOIN account_permissions p ON p.account=a.id
+          WHERE a.role='admin' AND p.permission='users_admin'`);
+        for(const key of Object.values(accountOperations))backfill.run(key);
+      }
+      const localOwnerSetup=process.env.SEZAR_BOOTSTRAP_LOCAL_OWNER==="1"&&
+        process.env.SEZAR_COMMERCIAL==="1"&&process.env.SEZAR_HOST==="127.0.0.1";
+      if (!db.prepare("SELECT 1 FROM accounts LIMIT 1").get() &&
+          (localOwnerSetup||process.env.SEZAR_BOOTSTRAP==="1")) {
+        if(!localOwnerSetup)console.warn("[sezar] Seeding bootstrap accounts (SEZAR_BOOTSTRAP=1). Disable SEZAR_BOOTSTRAP after first login.");
+        const users=localOwnerSetup?seedUsers.filter(user=>user.role==="gm"&&user.active):seedUsers;
+        const welcome: {username:string;role:AppUser["role"];password:string}[]=[];
+        for (const user of users) {
+          const password=randomBytes(18).toString("base64url");
           upsert(db, { ...user, lastLogin: "لم يسجّل بعد" }, hashPassword(password));
+          if(user.active)welcome.push({username:user.username,role:user.role,password});
         }
         const setup = join(dirname(path), basename(path) + ".initial-logins.json");
         const temp = setup + "." + randomUUID();
@@ -132,7 +173,15 @@ function upsert(db: DatabaseSync, user: AppUser, hash?: string) {
 function parse(row:Record<string,unknown>): AppUser {
   const permissions=database().prepare("SELECT permission FROM account_permissions WHERE account=? ORDER BY rowid").all(String(row.id)).map(k=>k.permission as PermissionKey);
   const cities=database().prepare("SELECT city FROM account_cities WHERE account=? ORDER BY city").all(String(row.id)).map(r=>String(r.city));
-  return {cities,id:String(row.id),name:String(row.name),username:String(row.username),role:row.role as Role,active:!!row.active,isCore:!!row.isCore,lastLogin:String(row.lastLogin),createdAt:String(row.createdAt),permissions};
+  const hiddenPages=database().prepare("SELECT page FROM account_hidden_pages WHERE account=? ORDER BY page").all(String(row.id)).map(r=>String(r.page));
+  const prefs=database().prepare("SELECT language,reduce_motion FROM account_preferences WHERE account=?").get(String(row.id));
+  const preferences=prefs?{language:prefs.language as Language,reduceMotion:!!prefs.reduce_motion}:defaultPreferences;
+  return {cities,hiddenPages,preferences,id:String(row.id),name:String(row.name),username:String(row.username),role:row.role as Role,active:!!row.active,isCore:!!row.isCore,lastLogin:String(row.lastLogin),createdAt:String(row.createdAt),permissions};
+}
+export function sessionUser(user:AppUser|null){
+  if(!user)return null;
+  const license=licenseStatus();
+  return license.required?{...user,licenseFeatures:license.features}:user;
 }
 function readToken(request: Request) {
   return request.headers.get("cookie")?.match(new RegExp(`(?:^|;\\s*)${sessionName}=([0-9a-f]{64})(?:;|$)`))?.[1];
@@ -140,10 +189,11 @@ function readToken(request: Request) {
 export function principal(request: Request) {
   const token = readToken(request);
   if (!token) return null;
-  const row = database().prepare(`SELECT a.* FROM sessions s JOIN accounts a ON a.id=s.account
+  const row = database().prepare(`SELECT a.*,s.mfa AS verified_mfa FROM sessions s JOIN accounts a ON a.id=s.account
     WHERE s.token=? AND s.expiry>?`).get(tokenHash(token), Date.now());
-  const user = row ? parse(row) : null;
-  return user?.active ? user : null;
+  if(!row||(needsMfa(row.role)&&row.verified_mfa!==1))return null;
+  const user=parse(row);
+  return user.active?user:null;
 }
 const writeRates=new Map<string,{since:number;count:number}>();
 function throttle(user:AppUser,route:string){
@@ -232,7 +282,7 @@ function isSqliteBusy(error: unknown): boolean {
 export function failed(error: unknown) {
   const requestId = traces.getStore()?.requestId ?? randomUUID();
   if (isHttpError(error)) {
-    console.error({ requestId, error: error.message, stack: error.stack });
+    if(error.status>=500)console.error({ requestId, error: error.message, stack: error.stack });
     return respond({ error: error.message }, error.status, { requestId });
   }
   if (isSqliteBusy(error)) {
@@ -242,6 +292,7 @@ export function failed(error: unknown) {
   console.error({ requestId, error: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined });
   return respond({ error: "تعذر إكمال الطلب.", requestId }, 500, { requestId });
 }
+export function traceRequest(request:Request){beginRequest(request);}
 export async function bodyOf(request: Request, maxBytes=16384) {
   beginRequest(request);
   sameOrigin(request);
@@ -271,44 +322,124 @@ export async function bodyOf(request: Request, maxBytes=16384) {
   } finally { reader.releaseLock(); }
 }
 function cookie(request: Request, token: string, ttl: number) {
-  const secure = new URL(request.url).protocol === "https:" || process.env.SEZAR_SECURE_COOKIES === "1";
+  const secure = commercial() || new URL(request.url).protocol === "https:" || process.env.SEZAR_SECURE_COOKIES === "1";
   return `${sessionName}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${ttl}${secure ? "; Secure" : ""}`;
 }
-export function login(request: Request, data: Record<string, unknown>) {
-  const username = typeof data.username === "string" ? data.username.trim().toLowerCase() : "";
-  const password = typeof data.password === "string" ? data.password : "";
-  if (!usernamePattern.test(username) || !password || password.length > 128) throw new AccessError(401, "اسم الدخول أو كلمة المرور غير صحيحة، أو أن الحساب معطّل.");
-  const db = database();
-  const now = Date.now();
-  const row = db.prepare("SELECT * FROM accounts WHERE username=?").get(username);
-  const user = row ? parse(row) : null;
-  db.prepare("DELETE FROM login_attempts WHERE expires<=?").run(now);
-  const limits = db.prepare("SELECT failures FROM login_attempts WHERE user=?").get(username);
-  if (Number(limits?.failures) >= 8) throw new AccessError(429, "حاول تسجيل الدخول بعد عشر دقائق.");
-  if (!matches(password, String(row?.hash || dummyHash)) || !user?.active) {
-    if (row) db.prepare(`INSERT INTO login_attempts VALUES (?,1,?) ON CONFLICT(user)
-      DO UPDATE SET failures=failures+1`).run(username, now + 600000);
-    throw new AccessError(401, "اسم الدخول أو كلمة المرور غير صحيحة، أو أن الحساب معطّل.");
+function sourceIp(request:Request){
+  // The commercial launcher only listens on loopback. Caddy replaces this header.
+  const value=process.env.SEZAR_TRUST_CADDY==="1"?request.headers.get("x-sezar-client-ip"):"";
+  return value&&isIP(value)?value:"loopback";
+}
+function charge(db:DatabaseSync,key:string,now:number,limit:number){
+  const row=db.prepare(`INSERT INTO auth_rates VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET
+    attempts=attempts+1 RETURNING attempts,expiry`).get(key,now+seconds*1000)!;
+  if(Number(row.attempts)>limit)return Math.max(1,Math.ceil((Number(row.expiry)-now)/1000));
+  return 0;
+}
+function rateDenied(wait:number){
+  return respond({error:"تجاوزت حد محاولات الدخول. حاول لاحقًا."},429,{"Retry-After":String(wait)});
+}
+function discardInitialCredential(username:string){
+  if(!commercial())return;
+  const path=storagePath()+".initial-logins.json";
+  let temp:string|undefined;
+  try{
+    const entries=JSON.parse(readFileSync(path,"utf8")) as {username:string}[];
+    if(!entries.some(entry=>entry.username===username))return;
+    const remaining=entries.filter(entry=>entry.username!==username);
+    if(!remaining.length){unlinkSync(path);return;}
+    temp=path+"."+randomUUID();
+    writeFileSync(temp,JSON.stringify(remaining,null,2)+"\n",{mode:0o600,flag:"wx"});
+    renameSync(temp,path);
+    temp=undefined;
+  }catch(error){
+    if(temp)try{unlinkSync(temp);}catch{}
+    if(!(error instanceof Error&&"code" in error&&error.code==="ENOENT"))
+      console.error("[sezar] Initial credential cleanup failed. Remove the used credential from the local setup file.");
   }
-  const token = randomBytes(32).toString("hex");
+}
+export async function login(request: Request, data: Record<string, unknown>) {
+  beginRequest(request);
+  const username=typeof data.username==="string"?data.username.trim().toLowerCase():"";
+  const password=typeof data.password==="string"?data.password:"";
+  const validUsername=usernamePattern.test(username);
+  const db=database(),now=Date.now(),ip=sourceIp(request);
+  const pair=tokenHash("pair:"+ip+":"+(validUsername?username:"invalid"));
+  db.prepare("DELETE FROM auth_rates WHERE expiry<=?").run(now);
+  const ipWait=charge(db,tokenHash("ip:"+ip),now,60);
+  if(ipWait)return rateDenied(ipWait);
+  const pairWait=charge(db,pair,now,8);
+  if(pairWait)return rateDenied(pairWait);
+  if(!validUsername||!password||password.length>128)throw new AccessError(401,badLogin);
+  const row=db.prepare("SELECT * FROM accounts WHERE username=?").get(username);
+  if(!await matchesLogin(password,String(row?.hash||dummyHash))||!row?.active)throw new AccessError(401,badLogin);
+  const id=String(row.id);
+  const stored=String(row.hash);
+  const upgraded=!stored.startsWith(passwordVersion+":")?await (async()=>{
+    const salt=randomBytes(16).toString("hex");
+    return passwordVersion+":"+salt+":"+(await derive(password,salt,scryptCost)).toString("hex");
+  })():stored;
+  const factorRate=tokenHash("factor:"+id);
+  if(needsMfa(row.role)&&typeof data.code==="string"&&data.code.trim()){
+    const factorWait=charge(db,factorRate,now,8);
+    if(factorWait)return rateDenied(factorWait);
+  }
+  let recoveryCodes:string[]|undefined;
   db.exec("BEGIN IMMEDIATE");
-  let latest: AppUser;
-  try {
-    const current = db.prepare("SELECT * FROM accounts WHERE id=?").get(user.id);
-    latest = current ? parse(current) : user;
-    if (!current || current.hash !== row?.hash || !latest.active) {
-      throw new AccessError(401, "تغيّر الحساب أثناء تسجيل الدخول. أعد المحاولة.");
+  try{
+    const current=db.prepare("SELECT * FROM accounts WHERE id=?").get(id);
+    if(!current?.active||current.hash!==stored)throw new AccessError(401,badLogin);
+    const mfa=needsMfa(current.role);
+    if(mfa){
+      mfaKey();
+      const code=typeof data.code==="string"?data.code.trim():"";
+      const enrolled=db.prepare("SELECT secret,last_step FROM account_mfa WHERE account=?").get(id);
+      if(!enrolled){
+        const challenge=typeof data.challenge==="string"&&/^[a-f0-9]{64}$/.test(data.challenge)?tokenHash(data.challenge):"";
+        if(!challenge&&!code){
+          db.prepare("DELETE FROM mfa_enrollment WHERE expiry<=?").run(now);
+          const {secret,label}=newSecret();
+          const token=randomBytes(32).toString("hex");
+          db.prepare("INSERT INTO mfa_enrollment VALUES (?,?,?,?)").run(tokenHash(token),id,encryptSecret(secret,id),now+seconds*1000);
+          db.exec("COMMIT");
+          return respond({mfa:"enroll",secret:label,challenge:token},202);
+        }
+        const pending=db.prepare("SELECT secret FROM mfa_enrollment WHERE challenge=? AND account=? AND expiry>?").get(challenge,id,now);
+        if(!pending)throw new AccessError(401,"انتهت صلاحية إعداد تطبيق المصادقة. ابدأ تسجيل الدخول من جديد.");
+        const step=totpStep(decryptSecret(String(pending.secret),id),code,now,-1);
+        if(step===null)throw new AccessError(401,"رمز المصادقة غير صالح.");
+        db.prepare("INSERT INTO account_mfa VALUES(?,?,?)").run(id,pending.secret,step);
+        db.prepare("DELETE FROM mfa_enrollment WHERE account=?").run(id);
+        recoveryCodes=generateRecoveryCodes();
+        const add=db.prepare("INSERT INTO mfa_recovery VALUES(?,?)");
+        for(const value of recoveryCodes)add.run(id,recoveryDigest(id,value)!);
+      }else{
+        if(!code){
+          db.exec("COMMIT");
+          return respond({mfa:"verify"},202);
+        }
+        const step=totpStep(decryptSecret(String(enrolled.secret),id),code,now,Number(enrolled.last_step));
+        if(step!==null)db.prepare("UPDATE account_mfa SET last_step=? WHERE account=?").run(step,id);
+        else{
+          const digest=recoveryDigest(id,code);
+          if(!digest||!db.prepare("DELETE FROM mfa_recovery WHERE account=? AND digest=?").run(id,digest).changes)
+            throw new AccessError(401,"رمز المصادقة أو الاسترداد غير صالح أو سبق استخدامه.");
+        }
+      }
     }
-    db.prepare("DELETE FROM login_attempts WHERE user=?").run(username);
+    const token=randomBytes(32).toString("hex");
+    db.prepare("DELETE FROM auth_rates WHERE key IN (?,?)").run(pair,factorRate);
     db.prepare("DELETE FROM sessions WHERE expiry<=?").run(now);
-    const previous = readToken(request);
-    if (previous) db.prepare("DELETE FROM sessions WHERE token=?").run(tokenHash(previous));
-    db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(tokenHash(token), latest.id, now + lifetime * 1000);
-    latest.lastLogin = new Date(now).toISOString();
-    upsert(db, latest);
+    const previous=readToken(request);
+    if(previous)db.prepare("DELETE FROM sessions WHERE token=?").run(tokenHash(previous));
+    db.prepare("INSERT INTO sessions(token,account,expiry,mfa) VALUES(?,?,?,?)").run(tokenHash(token),id,now+lifetime*1000,Number(mfa));
+    const lastLogin=new Date(now).toISOString();
+    db.prepare("UPDATE accounts SET lastLogin=?,hash=? WHERE id=?").run(lastLogin,upgraded,id);
+    const user=sessionUser(parse({...current,lastLogin}));
     db.exec("COMMIT");
-  } catch (error) { db.exec("ROLLBACK"); throw error; }
-  return respond({ user: latest }, 200, { "Set-Cookie": cookie(request, token, lifetime) });
+    discardInitialCredential(username);
+    return respond({user,...(recoveryCodes?{recoveryCodes}:{})},200,{"Set-Cookie":cookie(request,token,lifetime)});
+  }catch(error){db.exec("ROLLBACK");throw error;}
 }
 export function logout(request: Request) {
   const token = readToken(request);
@@ -323,6 +454,16 @@ export function accountList() {
   return {
     users: db.prepare("SELECT * FROM accounts ORDER BY rowid").all().map(row => parse(row)),
     audit: db.prepare("SELECT actor,target,action,at FROM account_audit ORDER BY id DESC LIMIT 20").all(),
+  };
+}
+export function managedAccounts(actor:AppUser){
+  if(!mayOpenAccountManagement(actor))throw new AccessError(403,"إدارة الحسابات لصاحب الصلاحية.");
+  if(actor.role!=="gm")return accountList();
+  const db=database();
+  return {
+    users:db.prepare("SELECT * FROM accounts WHERE role='admin' ORDER BY rowid").all().map(row=>parse(row)),
+    audit:db.prepare(`SELECT actor,target,action,at FROM account_audit
+      WHERE target IN (SELECT username FROM accounts WHERE role='admin') ORDER BY id DESC LIMIT 20`).all(),
   };
 }
 function passwordFor(value: unknown) {
@@ -362,7 +503,58 @@ export function restoreOwnPermissions(actor: AppUser) {
   } catch (error) { db.exec("ROLLBACK"); throw error; }
   return { user: parse(db.prepare("SELECT * FROM accounts WHERE id=?").get(actor.id)!) };
 }
+export function updateProfile(actor:AppUser,input:Record<string,unknown>){
+  const name=typeof input.name==="string"?input.name.trim():"";
+  const {language,reduceMotion}=input;
+  if(!name||name.length>90||typeof language!=="string"||!Object.hasOwn(languages,language)||typeof reduceMotion!=="boolean")
+    throw new AccessError(422,"راجع الاسم واللغة والإعدادات الشخصية.");
+  const db=database();
+  db.exec("BEGIN IMMEDIATE");
+  try{
+    db.prepare("UPDATE accounts SET name=? WHERE id=?").run(name,actor.id);
+    db.prepare(`INSERT INTO account_preferences(account,language,reduce_motion) VALUES(?,?,?)
+      ON CONFLICT(account) DO UPDATE SET language=excluded.language,reduce_motion=excluded.reduce_motion`)
+      .run(actor.id,language,Number(reduceMotion));
+    db.exec("COMMIT");
+  }catch(error){db.exec("ROLLBACK");throw error;}
+  return {user:sessionUser(parse(db.prepare("SELECT * FROM accounts WHERE id=?").get(actor.id)!))};
+}
+
+export function pageVisibilityAccounts(actor:AppUser){
+  if(!canManagePageVisibility(actor))throw new AccessError(403,"إدارة ظهور الصفحات لصاحب الصلاحية.");
+  const license=licenseStatus();
+  const users=accountList().users.filter(user=>actor.role==="gm"||user.role!=="admin"||user.id===actor.id);
+  return {users:license.required?users.map(user=>({...user,licenseFeatures:license.features})):users};
+}
+
+export function updatePageVisibility(actor:AppUser,input:Record<string,unknown>){
+  if(!canManagePageVisibility(actor))throw new AccessError(403,"إدارة ظهور الصفحات لصاحب الصلاحية.");
+  const {id,page,visible,section}=input;
+  const entry=typeof page==="string"?visibilityTarget(page,section):null;
+  if(typeof id!=="string"||typeof page!=="string"||typeof visible!=="boolean"||!entry)
+    throw new AccessError(422,"راجع الحساب والصفحة.");
+  const db=database();
+  db.exec("BEGIN IMMEDIATE");
+  try{
+    const target=db.prepare("SELECT * FROM accounts WHERE id=?").get(id);
+    if(!target)throw new AccessError(404,"الحساب غير موجود.");
+    const account=sessionUser(parse(target))!;
+    if(account.role==="admin"&&actor.role!=="gm"&&actor.id!==account.id)
+      throw new AccessError(403,"المالك يدير ظهور الصفحات لمديري التطبيق الآخرين.");
+    const demo=process.env.SEZAR_DEMO==="1"&&process.env.SEZAR_COMMERCIAL!=="1";
+    if(!permittedPages(account,demo).some(([key])=>key===page))
+      throw new AccessError(403,"ظهور الصفحة يتطلب صلاحية الحساب وترخيص الميزة.");
+    if(visible)db.prepare("DELETE FROM account_hidden_pages WHERE account=? AND page=?").run(id,entry.key);
+    else db.prepare("INSERT OR IGNORE INTO account_hidden_pages(account,page) VALUES(?,?)").run(id,entry.key);
+    db.prepare("INSERT INTO account_audit(actor,target,action,at) VALUES(?,?,?,?)")
+      .run(actor.username,String(target.username),(visible?"إظهار صفحة ":"إخفاء صفحة ")+entry.title,new Date().toISOString());
+    db.exec("COMMIT");
+  }catch(error){db.exec("ROLLBACK");throw error;}
+  return pageVisibilityAccounts(actor);
+}
+
 export function updateAccounts(actor: AppUser, input: Record<string, unknown>) {
+  if(!mayOpenAccountManagement(actor))throw new AccessError(403,"إدارة الحسابات لصاحب الصلاحية.");
   const db = database();
   const action = input.action;
   let target: AppUser;
@@ -370,13 +562,18 @@ export function updateAccounts(actor: AppUser, input: Record<string, unknown>) {
   db.exec("BEGIN IMMEDIATE");
   try {
     if (action === "create") {
+      if(!canCreateAccount(actor))throw new AccessError(403,"إنشاء الحسابات يتطلب صلاحية مستقلة.");
       const name = typeof input.name === "string" ? input.name.trim() : "";
       const username = typeof input.username === "string" ? input.username.trim().toLowerCase() : "";
       if (!name || name.length > 90 || !usernamePattern.test(username)) throw new AccessError(422, "تحقق من الاسم واسم الدخول الإنجليزي.");
-      if (input.role !== "commercial" && input.role !== "finance" && input.role !== "sales") throw new AccessError(403, "مدير التطبيق ينشئ الحسابات التجارية والمالية.");
+      const role=input.role;
+      if(actor.role==="gm"?role!=="admin":role!=="commercial"&&role!=="finance"&&role!=="sales")
+        throw new AccessError(403,actor.role==="gm"?"المالك ينشئ حساب مدير التطبيق.":"مدير التطبيق ينشئ حسابات التجاري والمالي والمبيعات.");
       if (db.prepare("SELECT 1 FROM accounts WHERE username=?").get(username)) throw new AccessError(409, "اسم الدخول مستخدم.");
-      const role: Role = input.role;
-      target = { id: randomUUID(), name, username, role, permissions: [...permissionPresets[role]], active: true,
+      const accountRole=role as Exclude<Role,"gm">;
+      const demo=process.env.SEZAR_DEMO==="1"&&process.env.SEZAR_COMMERCIAL!=="1";
+      const defaults=demo&&accountRole!=="admin"?permissionPresets[accountRole]:initialPermissions[accountRole];
+      target = { id: randomUUID(), name, username, role:accountRole, permissions: [...defaults], active: true,
         lastLogin: "لم يسجّل بعد", createdAt: new Date().toISOString().slice(0, 10) };
       upsert(db, target, hashPassword(passwordFor(input.password)));
       label = "إنشاء الحساب";
@@ -386,7 +583,9 @@ export function updateAccounts(actor: AppUser, input: Record<string, unknown>) {
       if (!row) throw new AccessError(404, "الحساب غير موجود.");
       target = parse(row);
       const scoped = action === "permission" || action === "cities";
-      if (scoped ? !canGrantPermissions(actor, target) : !canManage(actor, target))
+      const editable=scoped?canGrantPermissions(actor,target):
+        (action==="active"||action==="password"||action==="remove")&&canManage(actor,target,action);
+      if (!editable)
         throw new AccessError(403, scoped ? "لا يمكنك تعديل صلاحيات هذا الحساب." : "هذا الحساب محمي من التعديل الإداري.");
       if (action === "permission") {
         const key = input.key as PermissionKey;
@@ -425,7 +624,7 @@ export function updateAccounts(actor: AppUser, input: Record<string, unknown>) {
       .run(actor.username, target.username, label, new Date().toISOString());
     db.exec("COMMIT");
   } catch (error) { db.exec("ROLLBACK"); throw error; }
-  return accountList();
+  return managedAccounts(actor);
 }
 export function ensureAccounts() { database(); }
 

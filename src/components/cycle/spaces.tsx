@@ -1,13 +1,9 @@
 "use client";
 
-import {projectedGap} from "@/lib/cycle/domain";
-import {CaseSimulation} from "../dcb/screens/decision-core";
-import {useDcb} from "@/lib/dcb/store";
-import {allowed} from "@/lib/access/policy";
 import { DataBars } from "@/components/dcb/analytics";
 import { useState, type FormEvent } from "react";
 import { ArrowUpLeft, TriangleAlert, Target, MapPin, TrendingDown, TrendingUp, Clock3 } from "lucide-react";
-import {schedule,finalWindow, cities, displayOutcome, loss, netLoss, offerNet, outlet, stages, terminal, topics, urgent, zoneSize, type Case, type Role, type Visit } from "@/lib/cycle/domain";
+import {schedule, cities, displayOutcome, loss, netLoss, outlet, stages, terminal, topics, urgent, zoneSize, type Case, type Role, type Visit } from "@/lib/cycle/domain";
 import { Badge, Button, CaseList, Header, Panel, dateText, money, n, useOpenCase, ranking, type Send } from "./ui";
 
 export function War({cases,today}:{cases:Case[];today:string}) {
@@ -41,55 +37,6 @@ export function War({cases,today}:{cases:Case[];today:string}) {
         id:c.id,label:c.city+" • "+c.product,value:loss(c)/1e6,tone:urgent(c,today)?"risk":"watch",action:()=>openCase(c.id),
       }))}/>
     <Panel title="فرص تستحق القرار" tail={<Target size={19}/>}><CaseList items={chances} today={today}/></Panel>
-  </>;
-}
-
-const queries=[{label:"ما أخطر انحراف الآن؟",topic:"risk"},{label:"أي عرض مقاس يستحق التكرار؟",topic:"offer"},{label:"ماذا لو استمر الوضع؟",topic:"forecast"},{label:"لماذا تراجعت المبيعات؟",topic:"sales"},{label:"أين تتعطل تغطية السوق؟",topic:"coverage"},
-  {label:"ما أخطر تأخر في التحصيل؟",topic:"cash"},{label:"ما الدفعة التي تحتاج تدخلاً؟",topic:"stock"}] as const;
-function topicFrom(q:string) {
-  if(/أخطر انحراف|أعلى خسارة/.test(q))return "risk";
-  if(/استمر|ماذا لو/.test(q))return "forecast";
-  if(/تحصيل|سيول|ذمم|مديون|دين/u.test(q))return "cash";
-  if(/تغطية|زيار|مندوب/u.test(q))return "coverage";
-  if(/صلاح|مخزون|دفعة/u.test(q))return "stock";
-  if(/مبيع|تراجع|نزل|المنافس/u.test(q))return "sales";
-  if(/عرض|حمل|خصم/u.test(q))return "offer";
-  return undefined;
-}
-export function Ask({cases}:{cases:Case[]}) {
-  const openCase=useOpenCase();
-  const hour=Number(new Intl.DateTimeFormat("en-GB",{hour:"2-digit",hourCycle:"h23",timeZone:"Asia/Baghdad"}).format(new Date()));
-  const monthEnd=Number(new Intl.DateTimeFormat("en",{day:"numeric",timeZone:"Asia/Baghdad"}).format(new Date()))>=25;
-  const preferred=monthEnd?"cash":hour<12?"sales":"coverage";
-  const suggested=[...queries].sort((a,b)=>Number(b.topic===preferred)-Number(a.topic===preferred));
-  const [question,setQuestion]=useState("");
-  const [asked,setAsked]=useState<string>(suggested[0].label);
-  const user=useDcb(s=>s.account);
-  const topic=topicFrom(asked);
-  const city=cities.find(city=>asked.includes(city.name))?.name;
-  const zone=cases.find(c=>asked.includes(c.zone))?.zone;
-  const scope=cases.filter(c=>(!city||city===c.city)&&(!zone||zone===c.zone));
-  const repeat=topic==="offer"&&/تكرار|التكرار|نكرر/.test(asked);
-  const selected=repeat?scope.filter(c=>c.offer&&c.stage==="closed"&&(displayOutcome(c)??0)>0).sort((a,b)=>displayOutcome(b)!-displayOutcome(a)!)[0]:
-    ranking(scope.filter(c=>!terminal(c)&&(c.topic===topic||topic==="risk"||topic==="forecast"&&c.topic==="sales")))[0];
-  return <>
-    <Header title="اسأل سيزار" summary="اسأل عن سبب الانحراف أو الخطوة التالية."/>
-    <p className="cc-muted">مطابقة موضوعية موجهة على القضايا المفتوحة — موضوع + موقع. ليست محادثة.</p>
-    <Panel><div className="cc-actions">{suggested.map(q=><button type="button" key={q.topic} onClick={()=>{setAsked(q.label);setQuestion(q.label);}} className="cc-chip">{q.label}</button>)}</div>
-      <form className="cc-inline" onSubmit={e=>{e.preventDefault();if(question.trim())setAsked(question.trim());}}>
-        <label className="cc-grow"><span className="sr-only">سؤالك</span><input required maxLength={240} placeholder="مثال: لماذا نزلت المبيعات في البصرة؟" value={question} onChange={e=>setQuestion(e.target.value)}/></label>
-        <Button>اسأل</Button>
-      </form>
-    </Panel>
-    {repeat&&!selected?<Panel>لا يوجد عرض مغلق بأثر موجب ومقاس ضمن النطاق المحدد.</Panel>:selected?<section className="cc-panel cc-answer">
-      <div className="cc-answer-top"><Badge tone="green">من سجل القضية {selected.id}</Badge><h2>{selected.title} · {money(selected.topic==="offer"?selected.expected:loss(selected))}</h2><p>{asked}</p>{repeat&&<p>الأثر المقاس {money(displayOutcome(selected)!)} · {selected.measures.at(-1)?.source}</p>}{topic==="forecast"&&<p>{selected.periodDays?`إذا استمر معدل الرصد الحالي، تبلغ فجوة الإيراد في أسبوع ${money(projectedGap(selected,7)??0)}.`:"فترة الرصد غير محددة لحساب إسقاط أسبوعي."}</p>}</div>
-      <div className="cc-evidence-trio"><div><span>الأساس</span><strong>{money(selected.baseline)}</strong></div><div><span>الفعلي</span><strong>{money(selected.actual)}</strong></div><div><span>{selected.topic==="sales"&&!selected.legacy?"فجوة المساهمة":"فرق الأساس والفعلي"}</span><strong>{money(selected.topic==="sales"&&!selected.legacy?netLoss(selected):loss(selected))}</strong></div></div>
-      <ol className="cc-proofs">{[...selected.proofs].sort((a,b)=>b.effect-a.effect).slice(0,3).map(p=><li key={p.source}><div><b>{p.label}</b><p>{p.source}</p></div><span>{p.effect?money(p.effect):p.metric}<small>{p.effect?"تخصيص تقديري":"دليل مرجعي"}</small></span></li>)}</ol>
-      <div className="cc-answer-bottom"><h3>الحل التالي</h3><p>{selected.plan}</p><p>الكلفة {money(selected.budget)} · {selected.legacy?"المبيعات اليومية المستهدفة":"العائد الصافي المستهدف"} {money(selected.expected)} · {n(selected.duration)} أيام</p>
-      {user&&allowed(user,"core")&&["sales","stock","offer"].includes(selected.topic)&&<CaseSimulation key={selected.id} id={selected.id} operation={selected.topic==="offer"?"pricing":selected.topic==="stock"?"transfer":"demand"}/>}
-      <p>سؤال متابعة · <button className="cc-text-action" onClick={()=>{setAsked("ماذا لو استمر الوضع في "+selected.city+"؟");setQuestion("");}}>ماذا لو استمرت الفجوة في {selected.city}؟</button></p>
-      <Button action={()=>openCase(selected.id)}>افتح القضية للتكليف <ArrowUpLeft size={16}/></Button></div>
-    </section>:<Panel><p className="cc-muted">هل تقصد المبيعات أم المخزون أم التحصيل؟ اختر المجال أعلاه أو أضف اسم المدينة لتحديد القضية.</p></Panel>}
   </>;
 }
 
@@ -191,31 +138,6 @@ export function Execution({visits,role,send,busy}:{visits:Visit[];role:Role;send
       </Panel>}
     </div>
   </>;
-}
-
-export function Offers({cases}:{cases:Case[]}) {
-  const openCase=useOpenCase();
- const offers=cases.filter(c=>c.offer);
- return <><Header title="محرك العروض التجارية" summary="قارن الاستثمار المتوقع، تابع التنفيذ، وارجع للنتائج المسجلة قبل تكرار العرض."/>
-  <DataBars title="مساهمة العروض المتوقعة مقابل كلفتها" unit="مليون د.ع" reference="الشرطة تمثّل كلفة العرض"
-    source="تقدير ما قبل التنفيذ في سجل العروض"
-    rows={offers.map(c => { const offer=c.offer!; const net=offerNet(offer); return {
-      id:c.id,label:c.title,value:net/1e6,target:(offer.directCost+offer.discountCost)/1e6,
-      tone:net<0?"risk":"success",action:()=>openCase(c.id),
-    }; })}/>
-  <div className="cc-grid2">{offers.map(c=>{
-   const o=c.offer!;const past=displayOutcome(c),net=offerNet(o);
-   const phase=c.stage==="rejected"?"موقوف أو مرفوض":c.stage==="closed"?"بعد العرض":c.stage==="assigned"||c.stage==="impact"?"أثناء العرض":"قبل العرض";
-   const recorded=offers.filter(x=>x.id!==c.id&&x.city===c.city&&x.offer?.channel===o.channel&&x.measures.at(-1)?.offset===finalWindow(x));
-   const successful=recorded.filter(x=>(displayOutcome(x)??0)>0).length;
-   return <Panel key={c.id}><div className="cc-offer-top"><Badge tone={net>0?"green":"amber"}>{phase}</Badge><span>{c.city} · {o.channel}</span></div>
-    <h2>{c.title}</h2><div className="cc-evidence-trio"><div><span>الكلفة</span><strong>{money(o.directCost+o.discountCost)}</strong></div><div><span>وحدات إضافية</span><strong>{n(o.increasedUnits)}</strong></div><div><span>{past==null?"مساهمة صافية متوقعة":"الأثر الصافي المقاس"}</span><strong>{money(past??net)}</strong></div></div>
-    <p>{recorded.length?`سجّل ${n(successful)} من ${n(recorded.length)} عروض مقاسة أثراً موجباً في المدينة والقناة.`:
-      `تجارب مرجعية ناجحة ${n(o.passed)} من ${n(o.sample)}.`}</p>
-    <p className="cc-muted">{stages[c.stage]} · {c.tasks.find(t=>t.role==="marketing")?.owner} · {dateText(c.tasks[0].due)}</p>
-    <div className="cc-actions"><Button action={()=>openCase(c.id)}>{phase==="بعد العرض"?"راجع القياس":"افتح قرار العرض"} <ArrowUpLeft size={15}/></Button></div>
-   </Panel>;
-  })}</div></>;
 }
 
 export function Learning({cases,today,role}:{cases:Case[];today:string;role:Role}) {

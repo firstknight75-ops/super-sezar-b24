@@ -1,16 +1,17 @@
 "use client";
 // «خريطة الشركة» — سطح قيادي واحد: أين نبيع، أين نربح، أين تغطينا فجوة أو خطر، وما الإجراء.
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import Link from "next/link";
 import { CHANNELS, CATEGORIES, CUSTOMER_CATEGORIES } from "@/lib/geo/company-data";
 import { COUNTRIES, countryGeo, DEFAULT_COUNTRY, enabledCountries } from "@/lib/geo/registry";
 import { emptyFilters } from "@/lib/geo/aggregate";
 import { METRICS } from "@/lib/geo/dictionary";
-import { GeoCanvas, layerColor, type OverlayId } from "./geo-map";
+import {contentVisible} from "@/lib/cycle/navigation";
+import {useDcb} from "@/lib/dcb/store";
+import { GeoCanvas, LAYER_COLOR, SEVERITY_COLOR, layerColor, type OverlayId } from "./geo-map";
 import type {
-  ChannelId, LayerId, MapDetail, MapFilters, MapIssue, MapSummary, PeriodId, ProvinceRow,
+  ChannelId, DistrictRow, LayerId, MapDetail, MapFilters, MapIssue, MapSummary, PeriodId, ProvinceRow,
 } from "@/lib/geo/types";
-import type { Role } from "@/lib/dcb/types";
 
 const nf = new Intl.NumberFormat("ar-IQ-u-nu-latn", { maximumFractionDigits: 1 });
 const int = new Intl.NumberFormat("ar-IQ-u-nu-latn", { maximumFractionDigits: 0 });
@@ -19,7 +20,8 @@ const million = (value: number | null | undefined) => (value === null || value =
 const pct = (value: number | null | undefined) => (value === null || value === undefined ? "—" : `${nf.format(value)}٪`);
 
 const LAYERS: { id: LayerId; label: string; unit: string }[] = [
-  { id: "sales", label: "المبيعات والربحية", unit: "صافي المبيعات" },
+  { id: "sales", label: "المبيعات", unit: "صافي المبيعات" },
+  { id: "profit", label: "الربحية", unit: "صافي المساهمة" },
   { id: "coverage", label: "نقاط البيع والتغطية", unit: "نسبة التغطية" },
   { id: "reps", label: "المندوبون والتوزيع", unit: "مندوبون فعّالون" },
   { id: "warehouses", label: "المخازن والمخزون", unit: "قيمة المخزون" },
@@ -46,24 +48,26 @@ const subscribeGeo = (notify: () => void) => {
 };
 const readGeo = () => window.localStorage.getItem(GEO_SETTINGS) ?? "";
 
-const layerValue = (row: ProvinceRow, layer: LayerId): number | null => {
+const layerValue = (row: ProvinceRow | DistrictRow, layer: LayerId): number | null => {
   switch (layer) {
     case "sales": return row.netSales;
+    case "profit": return row.contribution;
     case "coverage": return row.coveragePct;
     case "reps": return row.activeReps;
     case "warehouses": return row.stockValue;
     case "credit": return row.overduePct;
-    case "competition": return row.competitors;
+    case "competition": return "competitors" in row ? row.competitors : null;
     default: return row.gapMillion;
   }
 };
 
-export function CompanyMapScreen({ role }: { role: Role }) {
+export function CompanyMapScreen() {
+  const account=useDcb(store=>store.account);
   const savedCountries = useSyncExternalStore(subscribeGeo, readGeo, () => "");
   const [filters, setFilters] = useState<MapFilters>(() => emptyFilters(DEFAULT_COUNTRY));
   const [overlay, setOverlay] = useState<OverlayId>("points");
-  const [summary, setSummary] = useState<MapSummary | null>(null);
-  const [detail, setDetail] = useState<MapDetail | null>(null);
+  const [summaryResult, setSummary] = useState<{ query: string; data: MapSummary } | null>(null);
+  const [detailResult, setDetail] = useState<{ query: string; data: MapDetail } | null>(null);
   const [error, setError] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -97,7 +101,8 @@ export function CompanyMapScreen({ role }: { role: Role }) {
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error ?? "تعذّر تحميل خريطة الشركة.");
-        setSummary(data);
+        if (controller.signal.aborted) return;
+        setSummary({ query, data });
         setError("");
       })
       .catch((cause: Error) => { if (cause.name !== "AbortError") setError(cause.message); });
@@ -112,21 +117,37 @@ export function CompanyMapScreen({ role }: { role: Role }) {
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error ?? "تعذّر تحميل تفاصيل المحافظة.");
-        setDetail(data);
+        if (!controller.signal.aborted) setDetail({ query, data });
       })
       .catch((cause: Error) => { if (cause.name !== "AbortError") setDetail(null); });
     return () => controller.abort();
   }, [filters.province, query]);
 
+  const summary = summaryResult?.query === query ? summaryResult.data : null;
+  const detail = detailResult?.query === query ? detailResult.data : null;
+  const caseRegister = summaryResult?.data.dataMode === "case-register";
+  const layer = caseRegister ? "issues" : filters.layer;
   const loading = !summary && !error;
   const country = countryGeo(filters.country);
-  const activeLayer = LAYERS.find((layer) => layer.id === filters.layer) ?? LAYERS[0];
+  const activeLayer = LAYERS.find((item) => item.id === layer) ?? LAYERS[0];
   const values = useMemo(() => new Map((summary?.provinces ?? []).map((row) => [row.code, {
-    value: layerValue(row, filters.layer),
-    severity: filters.layer === "issues" ? row.maxSeverity : null,
-    label: `${activeLayer.unit}: ${layerValue(row, filters.layer) === null ? "لا بيانات" : nf.format(layerValue(row, filters.layer) as number)}`,
-  }])), [summary, filters.layer, activeLayer.unit]);
-  const numeric = (summary?.provinces ?? []).map((row) => layerValue(row, filters.layer)).filter((value): value is number => value !== null);
+    value: layerValue(row, layer),
+    severity: layer === "issues" ? row.maxSeverity : null,
+    label: `${activeLayer.unit}: ${layerValue(row, layer) === null ? "لا بيانات" : nf.format(layerValue(row, layer) as number)}`,
+  }])), [summary, layer, activeLayer.unit]);
+  const districtBubbles = (filters.province === "all" || caseRegister ? [] : summary?.districts ?? []).flatMap((row) => {
+    const point = country.districts.find((item) => item.id === row.id);
+    const value = layerValue(row, layer);
+    if (!point || value === null) return [];
+    return [{
+      id: row.id, province: row.province, name: row.name, at: point.centroid, value,
+      label: `${activeLayer.unit}: ${nf.format(value)}`, selected: filters.district === row.id,
+      onSelect: () => setFilter("district", filters.district === row.id ? "all" : row.id),
+    }];
+  });
+  const numeric = districtBubbles.length
+    ? districtBubbles.map((entry) => entry.value)
+    : [...values.values()].map((entry) => entry.value).filter((value): value is number => value !== null);
   const min = numeric.length ? Math.min(...numeric) : 0;
   const max = numeric.length ? Math.max(...numeric) : 1;
   const selected = summary?.provinces.find((row) => row.code === filters.province) ?? null;
@@ -145,7 +166,7 @@ export function CompanyMapScreen({ role }: { role: Role }) {
         <div>
           <h2>خريطة الشركة — أين نبيع، أين نربح، وأين نتعرّض</h2>
           <p>
-            نطاقك: {role === "gm" ? "الشركة كاملة" : "المدن المسموحة لحسابك"} — كل الأرقام تُجمَّع على الخادم بعد تقييد الصلاحية،
+            نطاقك: {summaryResult?.data.scope.restricted ? "المدن المسموحة لحسابك" : "نطاق الحساب"} — كل الأرقام تُجمَّع على الخادم بعد تقييد الصلاحية،
             ثم تُرسل ملخصات المحافظات أولاً وتُحمَّل النقاط والتفاصيل عند اختيار محافظة.
           </p>
         </div>
@@ -164,30 +185,30 @@ export function CompanyMapScreen({ role }: { role: Role }) {
 
       <section className={`cm-filterbar cm-filterbar-main${mobileFilters ? " open" : ""}`} aria-label="فلاتر خريطة الشركة">
         <label className="cm-inline-field">الفترة
-          <select value={filters.period} onChange={(event) => setFilter("period", event.target.value as PeriodId)}>
+          <select value={filters.period} disabled={caseRegister} onChange={(event) => setFilter("period", event.target.value as PeriodId)}>
             {PERIODS.map((period) => <option key={period.id} value={period.id}>{period.label}</option>)}
           </select>
         </label>
         <label className="cm-inline-field">القناة (أساسية)
-          <select value={filters.channel} onChange={(event) => setFilter("channel", event.target.value)}>
+          <select value={filters.channel} disabled={caseRegister} onChange={(event) => setFilter("channel", event.target.value)}>
             <option value="all">كل القنوات</option>
             {CHANNELS.map((channel) => <option key={channel.id} value={channel.id}>{channel.name}</option>)}
             <option value="compare">مقارنة قناتين</option>
           </select>
         </label>
         <label className="cm-inline-field">المحافظة
-          <select value={filters.province} onChange={(event) => setFilter("province", event.target.value)}>
+          <select aria-label="المحافظة" value={filters.province} onChange={(event) => setFilter("province", event.target.value)}>
             <option value="all">كل المحافظات</option>
             {summary?.provinces.map((row) => <option key={row.code} value={row.code}>{row.name}</option>)}
           </select>
         </label>
         <label className="cm-inline-field">الطبقة
-          <select value={filters.layer} onChange={(event) => setFilter("layer", event.target.value as LayerId)}>
+          <select value={layer} disabled={caseRegister} onChange={(event) => setFilter("layer", event.target.value as LayerId)}>
             {LAYERS.map((layer) => <option key={layer.id} value={layer.id}>{layer.label}</option>)}
           </select>
         </label>
         <label className="cm-inline-field">الطبقة الإضافية
-          <select value={overlay} onChange={(event) => setOverlay(event.target.value as OverlayId)}>
+          <select value={caseRegister ? "none" : overlay} disabled={caseRegister} onChange={(event) => setOverlay(event.target.value as OverlayId)}>
             <option value="none">بلا إضافية</option>
             <option value="points">نقاط بيع ومخازن ومنافسون</option>
             <option value="routes">مسارات تقديرية بين المخازن والأقضية</option>
@@ -268,6 +289,8 @@ export function CompanyMapScreen({ role }: { role: Role }) {
       )}
 
       {error && <p className="cc-feedback error">{error}</p>}
+      {summaryResult?.data.dataMode === "demo" && <p className="cc-feedback">بيانات جغرافية ومؤشرات توضيحية مولّدة للعرض</p>}
+      {caseRegister && <p className="cc-feedback">المصدر: سجل القضايا. مؤشرات المبيعات والتغطية والمخزون والائتمان والمنافسة تحتاج ربط مصدر جغرافي تشغيلي.</p>}
       {summary && Object.entries(summary.availability).map(([key, note]) => (
         <p className="cm-note" key={key}>{note}</p>
       ))}
@@ -277,47 +300,56 @@ export function CompanyMapScreen({ role }: { role: Role }) {
         </p>
       ) : null}
 
-      <section className="cm-kpis" aria-label="الملخص التنفيذي">
+      {contentVisible(account,"map-kpis")&&<section className="cm-kpis" aria-label="الملخص التنفيذي">
         <Kpi label="صافي المبيعات" value={summary ? million(summary.totals.netSales) : "…"} note={summary?.totals.achievementPct != null ? `تحقيق الهدف ${pct(summary.totals.achievementPct)}` : "الهدف غير متاح"} />
         <Kpi label="صافي المساهمة" value={summary ? million(summary.totals.contribution) : "…"} note={summary?.totals.marginPct != null ? `هامش ${pct(summary.totals.marginPct)}` : "الهامش غير متاح"} />
         <Kpi label="التحصيل" value={summary ? pct(summary.totals.collectionPct) : "…"} note={summary ? `المحصّل ${million(summary.totals.collected)}` : ""} />
-        <Kpi label="التغطية" value={summary ? pct(summary.totals.coveragePct) : "…"} note={summary ? `${int.format(summary.totals.posVisited ?? 0)} من ${int.format(summary.totals.posTotal ?? 0)} نقطة` : ""} />
+        <Kpi label="التغطية" value={summary ? pct(summary.totals.coveragePct) : "…"} note={summary?.totals.posTotal != null ? `${money(summary.totals.posVisited)} من ${int.format(summary.totals.posTotal)} نقطة` : "مصدر التغطية غير متاح"} />
         <Kpi label="القضايا المفتوحة" value={summary ? int.format(summary.totals.openIssues ?? 0) : "…"} note={summary ? `فجوة ${nf.format(summary.totals.gapMillion ?? 0)} م · ${int.format(summary.totals.redIssues ?? 0)} خطرة` : ""} tone={(summary?.totals.redIssues ?? 0) > 0 ? "danger" : "neutral"} />
-      </section>
+      </section>}
 
       <section className="cm-workspace">
         <div className="cm-map">
           <div className="cm-layers" role="tablist" aria-label="طبقة العرض">
-            {LAYERS.map((layer) => (
-              <button key={layer.id} type="button" role="tab" aria-selected={filters.layer === layer.id}
-                className={filters.layer === layer.id ? "on" : ""} onClick={() => setFilter("layer", layer.id)}>
-                {layer.label}
-              </button>
-            ))}
+            {LAYERS.map(item=>{
+              const unavailable=caseRegister&&item.id!=="issues";
+              return <button key={item.id} type="button" role="tab" aria-selected={layer===item.id}
+                data-map-layer={item.id} disabled={unavailable} title={unavailable?"تتطلب مصدر بيانات مرتبطًا":undefined}
+                style={{"--cm-layer-color":LAYER_COLOR[item.id]} as CSSProperties}
+                className={layer===item.id?"on":""} onClick={()=>setFilter("layer",item.id)}>
+                <i className="cm-layer-dot" aria-hidden="true"/>
+                <span>{item.label}{unavailable&&<small>المصدر غير مرتبط</small>}</span>
+              </button>;
+            })}
           </div>
           {loading && <p className="cm-loading">جارٍ تحديث الخريطة…</p>}
           <GeoCanvas
             country={country}
-            layer={filters.layer}
+            layer={layer}
             values={values}
             activeProvince={filters.province === "all" ? null : filters.province}
             onProvince={(code) => setFilter("province", code ?? "all")}
             detail={detail}
-            overlay={overlay}
+            overlay={caseRegister ? "none" : overlay}
             height={560}
+            cityBubbles
+            districtBubbles={districtBubbles}
           />
           <div className="cm-legend">
             <span className="cm-legend-title">{activeLayer.label} — {activeLayer.unit}</span>
-            <span className="cm-legend-scale" aria-hidden="true">
+            {layer!=="issues"&&<span className="cm-legend-scale" aria-hidden="true">
               {[0, 0.25, 0.5, 0.75, 1].map((step) => (
-                <i key={step} style={{ background: layerColor(filters.layer, min + (max - min) * step, min, max) }} />
+                <i key={step} style={{ background: layerColor(layer, min + (max - min) * step, min, max) }} />
               ))}
-            </span>
-            <span className="cm-legend-range">{legendValue(min, filters.layer)} ← {legendValue(max, filters.layer)}</span>
+            </span>}
+            <span>حجم الدائرة يتبع مقدار المؤشر. لونها يتبع النشاط أو شدة الخطر في طبقة القضايا.</span>
+            {layer!=="issues"&&<span className="cm-legend-range">{legendValue(min,layer)} ← {legendValue(max,layer)}</span>}
+            {layer==="profit"&&min<0&&<span className="cm-legend-key"><i style={{background:SEVERITY_COLOR.red}}/> خسارة</span>}
             <span className="cm-legend-key"><i className="no-data" /> لا بيانات في النطاق</span>
-            {filters.layer === "issues" && <span className="cm-legend-key"><i style={{ background: "var(--danger)" }} /> خطر</span>}
-            {filters.layer === "issues" && <span className="cm-legend-key"><i style={{ background: "var(--warn)" }} /> متابعة</span>}
-            {filters.layer === "issues" && <span className="cm-legend-key"><i style={{ background: "var(--ok)" }} /> مستقر</span>}
+            {layer === "issues" && <span className="cm-legend-key"><i style={{ background: SEVERITY_COLOR.red }} /> خطر</span>}
+            {layer === "issues" && <span className="cm-legend-key"><i style={{ background: SEVERITY_COLOR.amber }} /> متابعة</span>}
+            {layer === "issues" && <span className="cm-legend-key"><i style={{ background: SEVERITY_COLOR.green }} /> مستقر</span>}
+            <span>{districtBubbles.length ? "الدوائر تعرض قيم الأقضية عند مراكزها." : "تظهر قيم المحافظات عند مراكز المدن. اختر محافظة لعرض الأقضية عند توفر بياناتها."}</span>
             <span className="cm-legend-key"><i className="ring" /> حلقة متقطعة = موقع على مستوى القضاء</span>
           </div>
           <p className="cm-source">
@@ -332,7 +364,7 @@ export function CompanyMapScreen({ role }: { role: Role }) {
               <div className="cm-detail-head">
                 <div>
                   <h3>{selected.name}</h3>
-                  <small>فرع {selected.name} · {int.format(selected.posTotal ?? 0)} نقطة بيع مسجّلة</small>
+                  <small>فرع {selected.name} · {money(selected.posTotal)} نقطة بيع مسجّلة</small>
                 </div>
                 <button type="button" className="cm-close" onClick={() => setFilter("province", "all")} aria-label="إغلاق التفاصيل">×</button>
               </div>
@@ -341,10 +373,10 @@ export function CompanyMapScreen({ role }: { role: Role }) {
                 <div><dt>مقابل الفترة السابقة</dt><dd className={(selected.changePct ?? 0) < 0 ? "down" : "up"}>{selected.changePct === null ? "—" : `${selected.changePct > 0 ? "+" : ""}${pct(selected.changePct)}`}</dd></div>
                 <div><dt>تحقيق الهدف</dt><dd>{pct(selected.achievementPct)}</dd></div>
                 <div><dt>صافي المساهمة</dt><dd>{million(selected.contribution)} <small>{pct(selected.marginPct)}</small></dd></div>
-                <div><dt>التغطية</dt><dd>{pct(selected.coveragePct)} <small>{int.format(selected.posVisited ?? 0)}/{int.format(selected.posTotal ?? 0)}</small></dd></div>
+                <div><dt>التغطية</dt><dd>{pct(selected.coveragePct)} <small>{money(selected.posVisited)}/{money(selected.posTotal)}</small></dd></div>
                 <div><dt>الذمم / المتأخر</dt><dd>{million(selected.debt)} <small>{pct(selected.overduePct)}</small></dd></div>
                 <div><dt>التحصيل</dt><dd>{pct(selected.collectionPct)}</dd></div>
-                <div><dt>المندوبون الفعّالون</dt><dd>{int.format(selected.activeReps ?? 0)}</dd></div>
+                <div><dt>المندوبون الفعّالون</dt><dd>{money(selected.activeReps)}</dd></div>
               </dl>
               <ActionFor row={selected} issues={summary?.issues ?? []} />
               <h4 className="cm-detail-sub">القضايا المرتبطة</h4>
@@ -400,7 +432,7 @@ export function CompanyMapScreen({ role }: { role: Role }) {
               </select>
             </div>
           </div>
-          <div className="cm-table-wrap">
+          <div className="cm-table-wrap" tabIndex={0} role="region" aria-label="مؤشرات المحافظات">
             <table className="cm-table">
               <thead><tr><th>المؤشر</th><th>{CHANNEL_LABEL[compare.a]}</th><th>{CHANNEL_LABEL[compare.b]}</th><th>الفرق</th></tr></thead>
               <tbody>
@@ -429,7 +461,7 @@ export function CompanyMapScreen({ role }: { role: Role }) {
       <section className="cc-grid2">
         <div className="cc-panel">
           <div className="cc-panel-head"><h3>القنوات — نفس النطاق والفترة</h3><span className="cm-hint">القناة فلتر أساسي؛ هذا الجدول يظل يقارن الأربع قنوات</span></div>
-          <div className="cm-table-wrap">
+          <div className="cm-table-wrap" tabIndex={0} role="region" aria-label="مؤشرات قنوات البيع">
             <table className="cm-table">
               <thead><tr><th>القناة</th><th>صافي المبيعات</th><th>المساهمة</th><th>الهامش</th><th>التحصيل</th><th>التغطية</th></tr></thead>
               <tbody>
@@ -445,7 +477,7 @@ export function CompanyMapScreen({ role }: { role: Role }) {
         </div>
         <div className="cc-panel">
           <div className="cc-panel-head"><h3>الأقضية — أعلى المبيعات</h3><span className="cm-hint">المقام المعلن للتغطية: كل النقاط المسجّلة</span></div>
-          <div className="cm-table-wrap">
+          <div className="cm-table-wrap" tabIndex={0} role="region" aria-label="مؤشرات الأقضية">
             <table className="cm-table">
               <thead><tr><th>القضاء</th><th>المحافظة</th><th>صافي المبيعات</th><th>التغطية</th><th>الذمم</th></tr></thead>
               <tbody>
@@ -463,7 +495,7 @@ export function CompanyMapScreen({ role }: { role: Role }) {
         </div>
       </section>
 
-      <section className="cc-panel">
+      {contentVisible(account,"map-risks")&&<section className="cc-panel">
         <div className="cc-panel-head">
           <h3>القضايا والمخاطر في النطاق</h3>
           <button type="button" className="cc-btn cc-btn-secondary" onClick={() => setShowDictionary((open) => !open)}>{showDictionary ? "إخفاء قاموس المؤشرات" : "قاموس المؤشرات ومصادرها"}</button>
@@ -480,12 +512,12 @@ export function CompanyMapScreen({ role }: { role: Role }) {
             ))}
           </ul>
         ) : <p className="cm-note">لا قضية مطابقة للفلاتر ضمن صلاحيتك.</p>}
-      </section>
+      </section>}
 
-      {showDictionary && (
+      {contentVisible(account,"map-risks")&&showDictionary && (
         <section className="cc-panel">
           <h3>قاموس المؤشرات — الوحدة والمصدر وآخر تحديث والصيغة</h3>
-          <div className="cm-table-wrap">
+          <div className="cm-table-wrap" tabIndex={0} role="region" aria-label="مؤشرات الخريطة التفصيلية">
             <table className="cm-table">
               <thead><tr><th>المؤشر</th><th>الوحدة</th><th>الصيغة</th><th>المصدر</th><th>آخر تحديث</th></tr></thead>
               <tbody>
@@ -506,7 +538,7 @@ export function CompanyMapScreen({ role }: { role: Role }) {
         </section>
       )}
 
-      {summary && summary.totals.posTotal === null && (
+      {summary?.dataMode === "demo" && summary.totals.posTotal === null && (
         <p className="cc-feedback error">لا بيانات تشغيلية لهذا البلد بعد — أضف صفوف المبيعات ونقاط البيع في بيانات الشركة ليظهر المؤشر بدل الصفر.</p>
       )}
 
@@ -537,7 +569,7 @@ export function CompanyMapScreen({ role }: { role: Role }) {
 }
 
 function legendValue(value: number, layer: LayerId) {
-  if (layer === "sales" || layer === "warehouses") return `${nf.format(value / 1e6)} م`;
+  if (layer === "sales" || layer === "profit" || layer === "warehouses") return `${nf.format(value / 1e6)} م`;
   if (layer === "coverage" || layer === "credit") return `${nf.format(value)}٪`;
   return nf.format(value);
 }
@@ -553,7 +585,12 @@ function ActionFor({ row, issues }: { row: ProvinceRow; issues: MapIssue[] }) {
   else if ((row.overduePct ?? 0) > 25) action = { label: "فتح ملف التحصيل", href: open ? `/cases/${encodeURIComponent(open.id)}` : "/collection", why: `المتأخر ${pct(row.overduePct)} من الذمم — تجاوز حد السياسة.` };
   else if ((row.marginPct ?? 100) < 12) action = { label: "مراجعة الأسعار", href: "/offers", why: `هامش المساهمة ${pct(row.marginPct)} دون ١٢٪.` };
   else if (open) action = { label: "متابعة القضية المفتوحة", href: `/cases/${encodeURIComponent(open.id)}`, why: "قضية مفتوحة ضمن صلاحيتك في هذه المحافظة." };
-  if (!action) return <p className="cm-note">لا إجراء عاجل: المؤشرات داخل الحدود المعتمدة.</p>;
+  if (!action) {
+    const missing = row.coveragePct === null || row.overduePct === null || row.marginPct === null;
+    return <p className="cm-note">{missing
+      ? "لا قضية مفتوحة هنا ضمن الفلاتر. بيانات المؤشرات غير مكتملة."
+      : "لا إجراء عاجل وفق المؤشرات المعروضة."}</p>;
+  }
   return (
     <div className="cm-action">
       <p>{action.why}</p>

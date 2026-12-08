@@ -45,7 +45,18 @@ export function monthlyKpis(month:string,today:string,cities?:readonly string[])
       returnedUnits:actual?.returnedUnits??null,returns:actual?.returns??null,
       expense:expenses.get(id)??null,targetSource:target?.source??null,budgetSource:budget?.source??null};
   });
-  const months=[...new Set([month,...targets.map(r=>r.month.slice(0,7)),...budgets.map(r=>r.month.slice(0,7))])].sort().reverse();
+  // List periods from actual records even when the corresponding plan is missing.
+  const actualMonths=db().prepare(`WITH movements AS (
+    SELECT json_extract(data,'$.branch') AS branch, json_extract(data,'$.date') AS day
+      FROM intake_register WHERE dataset IN ('invoices','expenses')
+    UNION ALL
+    SELECT json_extract(data,'$.branch'), json_extract(data,'$.received')
+      FROM intake_register WHERE dataset='supplierDeliveries'
+  ) SELECT DISTINCT branch, substr(day,1,7) AS month FROM movements WHERE day<=?`).all(today);
+  const months=[...new Set([
+    month,today.slice(0,7),...targets.map(r=>r.month.slice(0,7)),...budgets.map(r=>r.month.slice(0,7)),
+    ...actualMonths.filter(row=>!cities?.length||cities.includes(branches.get(String(row.branch))??"")).map(row=>String(row.month)),
+  ])].sort().reverse();
   const incompleteRows=rows.filter(row=>row.targetUnits===null||row.targetRevenue===null||row.budgetExpense===null||
     row.revenue===null||row.expense===null).map(row=>({branch:row.branch,product:row.product}));
   const incomplete=incompleteRows.length;
@@ -72,8 +83,8 @@ export function monthlyKpis(month:string,today:string,cities?:readonly string[])
     sourceUnits:actualInvoiced.reduce((sum,row)=>sum+row.quantity,0),
     sourceRevenue:actualInvoiced.reduce((sum,row)=>sum+row.revenue,0),
     sourceExpense:actualExpenses.reduce((sum,row)=>sum+row.expense,0),
-    returnUnits:returnLines.reduce((sum,row)=>sum+Math.abs(row.quantity),0),
-    returnRevenue:returnLines.reduce((sum,row)=>sum+Math.abs(row.revenue),0),
+    returnUnits:returnLines.reduce((sum,row)=>sum+Math.max(0,-row.quantity),0),
+    returnRevenue:returnLines.reduce((sum,row)=>sum+Math.max(0,-row.revenue),0),
     incomplete,incompleteRows,
   }};
 }

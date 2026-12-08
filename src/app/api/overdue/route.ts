@@ -1,5 +1,5 @@
 import {timingSafeEqual} from "node:crypto";
-import {respond} from "@/lib/access/server";
+import {respond,traceRequest} from "@/lib/access/server";
 import {sweepOverdueNow} from "@/lib/cycle/repository";
 
 export const runtime = "nodejs";
@@ -19,6 +19,7 @@ function authorized(request: Request) {
 }
 
 export function GET(request: Request) {
+  traceRequest(request);
   if (!authorized(request)) return respond({error: "مفتاح التشغيل المجدول غير صحيح."}, 401);
   try {
     return respond({swept: true, ...sweepOverdueNow()});

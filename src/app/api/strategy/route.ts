@@ -1,14 +1,15 @@
+import {workGate} from "@/lib/portfolio/storage";
 import {randomUUID} from "node:crypto";
 import {z} from "zod";
 import {bodyOf,failed,requirePrincipal,respond} from "@/lib/access/server";
 import {mayEditPortfolio,mayEditStrategy,mayReadStrategy} from "@/lib/access/policy";
 import {allocateStrategicPortfolio,allocationInput,emptyPortfolio,strategicPortfolio} from "@/lib/cycle/strategy-portfolio";
 import {dateInBaghdad} from "@/lib/cycle/domain";
-import {monthlyKpis} from "@/lib/cycle/monthly-kpis";
+import {measuredObjectives} from "@/lib/portfolio/metrics";
 import {acceptedFunding,fundedImpact,impactInput,recordFundedImpact} from "@/lib/cycle/funded-impact";
 import type {AppUser} from "@/lib/dcb/types";
 import {db} from "@/lib/cycle/repository";
-import {endOfMonth,metricProgress,objectiveProgress,strategyDocument,type MetricReading,type StrategyDocument} from "@/lib/cycle/strategy";
+import {strategyDocument,type StrategyDocument} from "@/lib/cycle/strategy";
 
 const update=z.object({version:z.number().int().min(0),document:strategyDocument});
 const portfolioUpdate=z.object({version:z.number().int().min(0),portfolio:strategicPortfolio});
@@ -23,29 +24,7 @@ function view(user:AppUser){
   const revision=latest();
   const document=revision?JSON.parse(String(revision.payload)) as StrategyDocument:empty;
   const today=dateInBaghdad();
-  const cache=new Map<string,ReturnType<typeof monthlyKpis>["rows"]>();
-  const objectives=document.objectives.map(objective=>{
-    const metrics=objective.metrics.map(metric=>{
-      const source=metric.source;
-      let reading:MetricReading;
-      if(source.mode==="manual"){
-        const actual=source.day&&source.day<=today?source.actual:null;
-        reading={actual,asOf:actual===null?null:source.day,unit:source.unit,reference:source.reference,start:objective.start,end:objective.end};
-      }else{
-        let rows=cache.get(source.month);
-        if(!rows){rows=monthlyKpis(source.month,today).rows;cache.set(source.month,rows);}
-        const actuals=rows.filter(row=>(!source.branch||row.branch===source.branch)&&(!source.product||row.product===source.product))
-          .map(row=>row[source.metric]).filter((amount):amount is number=>amount!==null);
-        const end=endOfMonth(source.month);
-        reading={actual:actuals.length?actuals.reduce((sum,amount)=>sum+amount,0):null,
-          asOf:actuals.length?(today<end?today:end):null,start:source.month+"-01",end,
-          unit:source.metric==="units"?"وحدة":"د.ع",
-          reference:source.metric==="expense"?"المصروفات الفعلية":"فواتير المبيعات والمرتجعات"};
-      }
-      return {...metric,reading,progress:metricProgress(metric,reading,today)};
-    });
-    return {...objective,metrics,progress:objectiveProgress(objective,metrics.filter(m=>m.kind==="kr").map(m=>m.progress),today)};
-  });
+  const objectives=measuredObjectives(document,today);
   return {document,objectives,editable,editablePortfolio,funding:acceptedFunding(),caseImpact:fundedImpact(user),version:Number(revision?.version??0),updatedAt:revision?.at??null,today};
 }
 
@@ -136,6 +115,8 @@ export async function POST(request:Request){
         JOIN raid_item i ON i.node_id=n.id WHERE i.status IN ('open','submitted')`).all();
       if(pending.some(node=>node.kind==="kr"?!results.has(String(node.id)):work.get(String(node.id))!==node.parent_id))
         return respond({error:"أغلق بنود الحوكمة المفتوحة قبل حذف النتيجة أو حذف العمل أو نقله."},409);
+      const gate=workGate(d,previous,document);
+      if(gate)return respond({error:gate},409);
       d.prepare("INSERT INTO strategy_revisions(version,payload,actor,at) VALUES (?,?,?,?)")
         .run(version+1,JSON.stringify(document),user.id,new Date().toISOString());
       d.exec("COMMIT");

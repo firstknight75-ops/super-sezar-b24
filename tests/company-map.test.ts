@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { aggregate, emptyFilters } from "@/lib/geo/aggregate";
 import { CHANNELS, mapDataset } from "@/lib/geo/company-data";
-import { countryGeo, COUNTRIES, DEFAULT_COUNTRY, provinceOf } from "@/lib/geo/registry";
+import { countryGeo, COUNTRIES, cycleCityProvince, DEFAULT_COUNTRY, provinceOf } from "@/lib/geo/registry";
 import { mayReadCompanyMap } from "@/lib/access/policy";
 import type { AppUser } from "@/lib/dcb/types";
 import type { MapIssue } from "@/lib/geo/types";
@@ -116,4 +116,19 @@ test("كل قناة في جدول المقارنة تجمع إلى الإجما�
   assert.equal(channelSum, summary.totals.netSales);
   assert.equal(new Set(CHANNELS.map((channel) => channel.id)).size, summary.channels.length);
   assert.equal(provinceOf(country, baghdad.code)?.name, "بغداد");
+});
+
+
+test("تُقارن الأشهر المتساوية وتبقى نسبة التسليم ضمن مقياس النسبة المئوية", () => {
+  const filters = { ...emptyFilters("IQ"), province: baghdad.code, period: "previous" as const };
+  const summary = aggregate(dataset, filters, [], null);
+  assert.ok(summary.totals.onTimePct! >= 72 && summary.totals.onTimePct! <= 98);
+  const previous = summary.provinces.find(row => row.code === baghdad.code)!;
+  const monthBeforePrevious = dataset.facts.filter(fact => fact.province === baghdad.code && fact.month === 2)
+    .reduce((total, fact) => total + fact.netSales, 0);
+  assert.equal(previous.previousNetSales, monthBeforePrevious);
+  const quarter = aggregate(dataset, { ...filters, period: "quarter" }, [], null);
+  assert.equal(quarter.provinces.find(row => row.code === baghdad.code)?.changePct, null);
+  assert.equal(cycleCityProvince("الموصل", "IQ"), "IQ-NI");
+  assert.equal(cycleCityProvince("الموصل", "JO"), "");
 });

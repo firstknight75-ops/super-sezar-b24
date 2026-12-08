@@ -5,4 +5,5 @@ import queue from "@opennextjs/cloudflare/overrides/queue/do-queue";
 import tags from "@opennextjs/cloudflare/overrides/tag-cache/do-sharded-tag-cache";
 const user: Record<string, any> = {};
 const managed = defineCloudflareConfig({incrementalCache:r2,queue,tagCache:tags({baseShardSize:4})});
-export default {...user,...managed,default:{...user.default,...managed.default},cloudflare:{...user.cloudflare,...managed.cloudflare}};
+const config = {...user,...managed,default:{...user.default,...managed.default},cloudflare:{...user.cloudflare,...managed.cloudflare}};
+export default config;

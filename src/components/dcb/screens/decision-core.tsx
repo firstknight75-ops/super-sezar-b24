@@ -5,7 +5,7 @@ import {caseLabForecast,type Case} from "@/lib/cycle/domain";
 import { CaseLab } from "./case-lab";
 import { Card, ScreenHeader } from "@/components/dcb/bits";
 import {DataBars} from "@/components/dcb/analytics";
-import {portfolioExample} from "@/lib/decision-core/portfolio";
+import {downloadFile,readInput} from "@/components/cycle/intake-files";
 import {alternativeNames, comparisonGroups, comparisonReferences} from "@/lib/decision-core/comparison";
 import { examples, operationNames, type CoreOperation } from "@/lib/decision-core/examples";
 
@@ -116,16 +116,6 @@ function readForm(operation: CoreOperation, fields: FormData, count: number, arr
     if (!value || !Number.isFinite(Number(value))) throw new Error("أكمل الحقول الرقمية.");
     return Number(value);
   };
-  if (operation === "portfolio" || operation === "portfolio_batch") {
-    try {
-      const input:unknown = JSON.parse(str("portfolio"));
-      if(!input || typeof input!=="object" || Array.isArray(input)) throw new Error();
-      if(operation==="portfolio_batch") return {...input,compare_budgets:[],solvers:fields.getAll("batch-solver")};
-      const solver = str("portfolio-solver");
-      return solver ? {...input,solver} : input as Payload;
-    }
-    catch {throw new Error("صحّح صيغة JSON الخاصة بمدخلات المحفظة.");}
-  }
   if (operation === "comparison") return Object.fromEntries([
     ...comparisonGroups.flatMap(group=>group.fields.map(([key])=>[key,amount(key)])),
     ...comparisonReferences.map(([key])=>[key,str(key)]),
@@ -137,7 +127,7 @@ function readForm(operation: CoreOperation, fields: FormData, count: number, arr
     const source = str("ref");
     const lines = Array.from({ length: count }, (_, i) => ({
       to: str(`destination-${i}`), units: amount(`units-${i}`), penalty: amount(`penalty-${i}`),
-      dock: amount(`dock-${i}`), capacity: amount(`capacity-${i}`), fixed: amount(`fixed-${i}`),
+      dock: str(`dock-${i}`)?amount(`dock-${i}`):amount(`units-${i}`), capacity: str(`capacity-${i}`)?amount(`capacity-${i}`):amount(`units-${i}`), fixed: amount(`fixed-${i}`),
       cost: amount(`cost-${i}`), eta_days: amount(`eta-${i}`),
     }));
     const weight = amount("weight");
@@ -183,34 +173,10 @@ function readForm(operation: CoreOperation, fields: FormData, count: number, arr
   };
 }
 
-function Editor({ operation, caseReference }: { operation: CoreOperation; caseReference?: string }) {
+function Editor({operation,caseReference,cases,caseEditor}:{operation:CoreOperation;caseReference?:string;cases:Case[];caseEditor?:ReactNode}) {
   const [count, setCount] = useState(1);
   const [arrivals, setArrivals] = useState(0);
-  return <CalculationForm operation={operation} count={count} arrivals={arrivals} caseReference={caseReference}>
-    {operation === "portfolio_batch" && <>
-      <fieldset className="flex flex-wrap gap-4"><legend>المحللات المراد مقارنتها</legend>
-        {Object.entries(portfolioSolvers).map(([key,label])=><label key={key} className="flex items-center gap-2">
-          <input type="checkbox" name="batch-solver" value={key} defaultChecked={key!=="gurobi"}/>{label}
-        </label>)}
-      </fieldset>
-      <label className="block space-y-1"><span>مدخلات المحفظة المشتركة (JSON)</span>
-        <textarea name="portfolio" dir="ltr" className={fieldClass} rows={14}
-          defaultValue={JSON.stringify({...portfolioExample,compare_budgets:[]},null,2)} required/>
-      </label>
-    </>}
-    {operation === "portfolio" && <>
-      <label className="block space-y-1">محلّل خطة الفروع
-        <select name="portfolio-solver" className={fieldClass}>
-          <option value="">استخدم المحلّل المحدد في المدخلات</option>
-          {Object.entries(portfolioSolvers).map(([key,label])=><option key={key} value={key}>{label}</option>)}
-        </select>
-      </label>
-      <label className="block space-y-1">
-      <span>مدخلات خطة الفروع بصيغة JSON</span>
-      <textarea name="portfolio" dir="ltr" className={fieldClass} rows={14}
-        defaultValue={JSON.stringify(portfolioExample,null,2)} required/>
-      <span className="text-sm text-stone-600">القالب توضيحي. عدّل الأسعار والكلف وكميات الموارد ومراجعها قبل استخدام بيانات عمل.</span>
-    </label></>}
+  return <CalculationForm operation={operation} count={count} arrivals={arrivals} caseReference={caseReference} cases={cases} caseEditor={caseEditor}>
     {operation === "comparison" && <>
       <label>محلّل بديل التحويل
         <select name="backend" className={fieldClass}><option value="highs">HiGHS</option><option value="gurobi">Gurobi · اختياري</option></select>
@@ -228,12 +194,14 @@ function Editor({ operation, caseReference }: { operation: CoreOperation; caseRe
         <Field name="giver" label="المستودع المانح" type="text" />
         <Field name="product" label="الصنف" type="text" />
         <Field name="available" label="الفائض القابل للتحويل (وحدة)" max={1000000} />
+      </div>
+      <details className="cc-details"><summary>إعدادات سعة الرحلة وطريقة الحساب</summary><div className={formClass}>
         <Field name="weight" label="وزن الوحدة بمقياس السعة" min={1} value={1} />
         <label className="space-y-1 text-sm font-medium">
           <span>طريقة الحل</span>
           <select className={fieldClass} name="strategy"><option value="milp">تحسين رياضي · HiGHS</option><option value="gurobi">تحسين رياضي · Gurobi (اختياري)</option><option value="wide_search">بحث موجّه</option></select>
         </label>
-      </div>
+      </div></details>
       <details className="cc-details">
         <summary>فاقد مساهمة المستودع المانح</summary>
         <p>يُحسب الأثر عند إدخال الحقول الرقمية الثلاثة، والمرجع اختياري. استخدم طلب المانح ورصيده المؤهل في الفترة نفسها التي بُنيت عليها حاجة المستقبِل.</p>
@@ -247,12 +215,12 @@ function Editor({ operation, caseReference }: { operation: CoreOperation; caseRe
       <GroupRows count={count} update={setCount} title="الوجهة" add="أضف وجهة" limit={8} render={i => <>
         <Field name={`destination-${i}`} label="مستودع الاستقبال" type="text" />
         <Field name={`units-${i}`} label="الطلب المتبقي (وحدة)" />
-        <Field name={`dock-${i}`} label="سعة الاستقبال" />
-        <Field name={`capacity-${i}`} label="سعة الرحلة" />
+        <Field name={`dock-${i}`} label="سعة الاستقبال (تساوي الطلب عند تركها فارغة)" optional />
+        <Field name={`capacity-${i}`} label="سعة الرحلة (تساوي الطلب عند تركها فارغة)" optional />
         <Field name={`penalty-${i}`} label="كلفة نقص الوحدة (د.ع)" step="0.01" />
-        <Field name={`fixed-${i}`} label="كلفة الرحلة الثابتة (د.ع)" step="0.01" />
+        <Field name={`fixed-${i}`} label="كلفة الرحلة الثابتة (د.ع)" step="0.01" value={0} />
         <Field name={`cost-${i}`} label="كلفة نقل الوحدة (د.ع)" step="0.01" />
-        <Field name={`eta-${i}`} label="المدة إلى الوصول (أيام)" max={365} />
+        <Field name={`eta-${i}`} label="المدة إلى الوصول (أيام)" max={365} value={0} />
       </>} />
     </>}
     {operation === "expiry" && <>
@@ -289,17 +257,25 @@ function Editor({ operation, caseReference }: { operation: CoreOperation; caseRe
       <Field name="base_units" label="الوحدات المرجعية" />
       <Field name="unit_cost" label="كلفة الوحدة (د.ع)" step="0.01" />
       <Field name="elasticity" label="مرونة الطلب المفترضة" min={-10} max={-0.0001} step="any" />
-      <Field name="floor_margin" label="حد الهامش (%)" max={99} step="0.01" />
-      <Field name="max_move" label="أقصى تغير للسعر (%)" max={90} step="0.01" />
-      <Field name="stock_cap" label="سقف الوحدات المتاحة عند توفره" optional />
+      <details className="cc-details sm:col-span-2"><summary>حدود التسعير · حد الهامش 0% والتغيّر الأقصى 10% افتراضيًا</summary>
+        <div className={formClass}>
+          <Field name="floor_margin" label="حد الهامش (%)" max={99} step="0.01" value={0}/>
+          <Field name="max_move" label="أقصى تغير للسعر (%)" max={90} step="0.01" value={10}/>
+          <Field name="stock_cap" label="سقف الوحدات المتاحة عند توفره" optional/>
+        </div>
+      </details>
     </div>}
   </CalculationForm>;
 }
 
-function CalculationForm({ operation, count, arrivals, caseReference, children }: {
-  operation: CoreOperation; count: number; arrivals: number; caseReference?: string; children: ReactNode;
+function CalculationForm({operation,count,arrivals,caseReference,cases,children,caseEditor}: {
+  operation: CoreOperation; count: number; arrivals: number; caseReference?:string; cases:Case[]; children:ReactNode; caseEditor?:ReactNode;
 }) {
-  const [result, setResult] = useState<{ reply: CoreReply<SolverOutput>; input: Payload } | null>(null);
+  const [result,setResult]=useState<CoreReply<SolverOutput>|null>(null);
+  const [source,setSource]=useState<"manual"|"file"|"erp">(caseReference&&!caseEditor?"erp":"manual");
+  const [erpCase,setErpCase]=useState(caseReference??"");
+  const scopedCases=cases.filter(record=>operation==="demand"?record.topic==="sales":
+    operation==="pricing"?record.topic==="offer":operation==="transfer"||operation==="expiry"?record.topic==="stock":true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [checkpoint,setCheckpoint]=useState<{iterations:number;total_cost:number;moves:NonNullable<SolverOutput["moves"]>}|null>(null);
@@ -328,14 +304,14 @@ function CalculationForm({ operation, count, arrivals, caseReference, children }
             const message=JSON.parse(line);
             if(message.error)throw new Error(message.error);
             if(message.checkpoint)setCheckpoint(message.checkpoint);
-            if(message.reply){setResult({reply:message.reply,input});complete=true;}
+            if(message.reply){setResult(message.reply);complete=true;}
           }
         }
         if(!complete)throw new Error("انقطع البحث قبل وصول النتيجة النهائية.");return;
       }
       const reply = await response.json();
       if (!response.ok) throw new Error(reply.error || "تعذر إجراء الحساب.");
-      setResult({ reply, input });
+      setResult(reply);
     } catch (err) {
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "تعذر إجراء الحساب.");
     } finally {
@@ -346,48 +322,68 @@ function CalculationForm({ operation, count, arrivals, caseReference, children }
     }
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    try {
-      const form = new FormData(event.currentTarget);
-      void calculate(readForm(operation, form, count, arrivals), String(form.get("ref") || ""), "manual");
-    } catch (err) {
-      setResult(null);
-      setError(err instanceof Error ? err.message : "تحقق من المدخلات.");
+    const form=new FormData(event.currentTarget);
+    try{
+      if(source==="file"){
+        const file=form.get("scenario-file");
+        if(!(file instanceof File)||!file.size)throw new Error("اختر ملف Excel أو CSV.");
+        const {headers,rows}=await readInput(file);
+        if(rows.length!==1||new Set(headers).size!==headers.length)throw new Error("استخدم صفًا واحدًا للسيناريو وأسماء أعمدة فريدة.");
+        const values=new FormData();
+        headers.forEach((header,index)=>values.set(header,String(rows[0][index]??"")));
+        void calculate(readForm(operation,values,1,0),"ملف: "+file.name.slice(0,85),"manual");
+      }else{
+        void calculate(readForm(operation,form,count,arrivals),String(form.get("ref")||"").trim()||"إدخال يدوي","manual");
+      }
+    }catch(error){
+      setResult(null);setError(error instanceof Error?error.message:"راجع المدخلات.");
     }
   }
 
   return <>
     <Card>
       {busy&&checkpoint&&<p role="status">الخطة المتحققة حتى التكرار {checkpoint.iterations} · الكلفة {show(checkpoint.total_cost)} · {checkpoint.moves.map(m=>m.from+" ← "+m.to+" ("+m.units+")").join("، ")}</p>}
-      <p className="mb-3 text-sm leading-7 text-stone-600">{arithmeticHint[operation]}</p>
-      <form className="space-y-4" onSubmit={submit}>
-        <Field name="ref" label="مرجع المدخلات" type="text" value={caseReference || "مصدر غير موثق (إدخال يدوي)"} />
-        {children}
+      <label className="block space-y-1">مرجع المدخلات
+        <select className={fieldClass} aria-label="مرجع المدخلات" value={source} disabled={busy}
+          onChange={event=>{setSource(event.target.value as typeof source);setResult(null);setError("");}}>
+          <option value="erp">ربط مع ERP</option><option value="file">تحميل ملف</option><option value="manual">إدخال يدوي</option>
+        </select>
+      </label>
+      {source==="erp"&&<div className="my-3 space-y-2">
+        <p>احسب من بيانات المصدر المرتبطة بالقضية. اربط البيانات أولًا عبر مركز استيراد البيانات.</p>
+        {!caseReference&&<label>القضية<select aria-label="القضية" value={erpCase} onChange={event=>setErpCase(event.target.value)}>
+          <option value="">اختر القضية</option>{scopedCases.map(record=><option key={record.id} value={record.id}>{record.title}</option>)}
+        </select></label>}
+        {erpCase?<CaseSimulation key={erpCase+operation} id={erpCase} operation={operation}/>:<p>اختر قضية لحساب هذا السيناريو.</p>}
+      </div>}
+      {source==="manual"&&caseEditor}
+      <form className="my-3 space-y-4" hidden={source==="erp"||source==="manual"&&!!caseEditor} onSubmit={event=>void submit(event)}>
+        {source==="manual"&&<><Field name="ref" label="مرجع الأرقام (اختياري)" type="text" optional/>
+          <details className="cc-details"><summary>أساس الحساب</summary><p>{arithmeticHint[operation]}</p></details></>}
+        <fieldset disabled={source!=="manual"} hidden={source!=="manual"} className="space-y-4" data-scenario-fields>{children}</fieldset>
+        {source==="file"&&<div className="space-y-2">
+          <label>ملف السيناريو<input type="file" name="scenario-file" accept=".xlsx,.csv" required/></label>
+          <p>استعمل القالب وضع القيم في صف واحد. لتوقع الطلب اكتب القيم اليومية في عمود history.</p>
+          <button type="button" className={btn} onClick={event=>{
+            const fields=event.currentTarget.form?.querySelectorAll<HTMLInputElement>("[data-scenario-fields] [name]");
+            const columns=Array.from(fields??[]).filter(field=>!/-[1-9]\d*$/.test(field.name)&&!/^(inbound-|in-units-|arrives-|in-expiry-)/.test(field.name));
+            const csv=(text:string)=>'"'+text.replaceAll('"','""')+'"';
+            downloadFile("sezar-"+operation+".csv",new Blob(["\uFEFF"+columns.map(field=>csv(field.name)).join(",")+"\r\n"+
+              columns.map(field=>csv(field.value)).join(",")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+          }}>نزّل قالب المدخلات</button>
+        </div>}
         <div className="flex flex-wrap gap-2">
-          <button className="rounded-lg bg-brand-700 hover:bg-brand-800 px-4 py-2 text-sm font-bold text-white disabled:opacity-50" disabled={busy} type="submit">
-            {busy ? "جارٍ الحساب…" : "احسب من المدخلات"}
-          </button>
-          <button type="button" className={btn} disabled={busy}
-            onClick={event => {
-              const fields = event.currentTarget.form ? new FormData(event.currentTarget.form) : new FormData();
-              const solver = fields.get("strategy") === "gurobi" || fields.get("backend") === "gurobi";
-              const portfolioSolver=fields.get("portfolio-solver");
-              const input = operation==="portfolio_batch"
-                ? {...examples.portfolio_batch,solvers:fields.getAll("batch-solver")}
-                : operation==="portfolio"&&portfolioSolver
-                ? {...examples.portfolio,solver:portfolioSolver}
-                : solver ? {...examples[operation], backend:"gurobi", strategy:"milp"} : examples[operation];
-              void calculate(input, "تمرين اصطناعي من التطبيق", "example");
-            }}>
-            احسب مثالاً اصطناعياً
-          </button>
+          <button className="cc-btn" disabled={busy} type="submit">{busy?"جارٍ الحساب…":"احسب من المدخلات"}</button>
+          {source==="manual"&&<button type="button" className={btn} disabled={busy}
+            onClick={()=>void calculate(examples[operation],"تمرين اصطناعي من التطبيق","example")}>احسب مثالاً اصطناعياً</button>}
         </div>
       </form>
     </Card>
     <div className="mt-3" aria-live="polite">
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-800">{error}</p>}
-      {result && <CoreResults {...result} />}
+      {result && <CoreResults reply={result} />}
     </div>
   </>;
 }
@@ -429,13 +425,13 @@ function CertificateMetrics({certificate}:{certificate:SolverCertificate}) {
   ]}/>;
 }
 
-function CoreResults({ reply, input }: { reply: CoreReply<SolverOutput>; input: Payload }) {
+function CoreResults({reply}:{reply:CoreReply<SolverOutput>}) {
   const r = reply.result;
   if(r.status==="VERIFICATION_FAILED"||r.verification?.feasible===false)return <p role="alert" className="text-red-800">فشل التحقق المستقل من الخطة. راجع القيود والمدخلات.</p>;
   return <Card>
     <h3 className="text-lg font-bold" data-testid="core-result">نتيجة {operationNames[reply.operation]}</h3>
     <p className="mt-1 text-sm text-stone-600">
-      {reply.input_mode === "example" ? "تمرين اصطناعي" : "مدخلات يدوية للمقارنة"} · {reply.data_reference}
+      {reply.input_mode === "example" ? "تمرين اصطناعي" : "مرجع الحساب"} · {reply.data_reference}
       {" · "}<bdi>{reply.engine}</bdi>
     </p>
     <p className="mt-2 font-semibold text-emerald-800">{statusLabel[r.status] || r.status}</p>
@@ -453,12 +449,7 @@ function CoreResults({ reply, input }: { reply: CoreReply<SolverOutput>; input: 
         } as Record<string,string>)[x.status]??x.status,x.score??"—",x.delta_vs_best??"—",x.elapsed_ms??"—",
           x.reason??(x.selected ? x.selected.join("، ")||"الاستمرار" : "—")])}/>
       <small>بصمة المدخلات <bdi>{r.input_id}</bdi></small>
-      <button type="button" className={btn} onClick={()=>{
-        const url=URL.createObjectURL(new Blob([JSON.stringify({input,...reply},null,2)],{type:"application/json"}));
-        const link=document.createElement("a");
-        link.href=url;link.download="sezar-batch-"+r.input_id?.slice(0,12)+".json";link.click();
-        window.setTimeout(()=>URL.revokeObjectURL(url),1000);
-      }}>نزّل نتائج المقارنة</button>
+
     </>}
     {reply.operation === "portfolio" && (["OPTIMAL","FEASIBLE_SEARCH"].includes(r.status) && r.net_scenarios ? <>
       <Metrics items={[["فترة الخطة (يوم)",r.period_days],["هدف الاختيار",r.objective_mode==="worst_case"?"أعلى مساهمة في أسوأ سيناريو":r.objective_mode==="expected"?"أعلى مساهمة مرجّحة":"أعلى مساهمة في الحالة الأساسية"],
@@ -522,10 +513,6 @@ function CoreResults({ reply, input }: { reply: CoreReply<SolverOutput>; input: 
         rows={(r.robustness?.cases || []).map(x => [x.elasticity,x.best_price ?? "غير متاح",x.profit_at_recommended])} />
       {r.reason && <p className="text-sm text-amber-800">{r.reason}</p>}
     </>}
-    <details className="mt-3 rounded-md bg-stone-50 p-2">
-      <summary className="cursor-pointer text-sm font-semibold">المدخلات والنتيجة التفصيلية</summary>
-      <pre dir="ltr" className="mt-2 max-h-72 overflow-auto text-xs">{JSON.stringify({ input, result: r }, null, 2)}</pre>
-    </details>
     <p className="mt-2 text-xs text-stone-600">حساب للقراءة فقط. لا ينشئ حركة أو اعتماداً في ERP.</p>
   </Card>;
 }
@@ -542,27 +529,31 @@ export function CaseSimulation({id,operation}:{id:string;operation:CoreOperation
       setReply(data);
     }catch(e){setError(e instanceof Error?e.message:"تعذرت المحاكاة.");}finally{setBusy(false);}
   }
-  return <section className="cc-panel"><button className="cc-btn" disabled={busy} onClick={run}>{busy?"جارٍ الحساب…":"احسب من مدخلات القضية"}</button>{error&&<p role="alert">{error}</p>}{reply&&<CoreResults reply={reply} input={reply.scenario_input??{case:id,source:reply.data_reference}}/>}</section>;
+  return <section className="cc-panel"><button className="cc-btn" disabled={busy} onClick={run}>{busy?"جارٍ الحساب…":"احسب من مدخلات القضية"}</button>{error&&<p role="alert">{error}</p>}{reply&&<CoreResults reply={reply} />}</section>;
 }
 
-export function DecisionCoreScreen({ initial = "transfer", context, onReturn }: {
+export function DecisionCoreScreen({initial="transfer",context,onReturn,cases=[]}: {
   initial?: CoreOperation;
-  context?: { id: string; title: string; approval?:Case["approval"] };
+  context?: { id: string; title: string; approval?:Case["approval"];period?:number;budget?:number };
   onReturn?: () => void;
+  cases?:Case[];
 }) {
-  const [operation, setOperation] = useState(initial);
+  const [operation,setOperation]=useState<CoreOperation>(initial==="portfolio"||initial==="portfolio_batch"?"transfer":initial);
   return <section dir="rtl">
     <ScreenHeader title="مختبر القرارات" purpose="قارن أثر البدائل التجارية ضمن القضية." />
     {context && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm">
       <span>سياق المحاكاة · {context.title} · <bdi>{context.id}</bdi></span>
       <button type="button" className={btn} onClick={onReturn}>العودة إلى سجل القضية</button>
     </div>}
-    {context&&<CaseLab key={context.id} id={context.id} target={caseLabForecast(context.approval)} approvedInput={context.approval?.input}/>}
-    <nav className="mb-3 flex flex-wrap gap-2" aria-label="حسابات النواة">
-      {Object.entries(operationNames).map(([key,title]) => <button type="button" key={key}
-        className={`${btn} ${key === operation ? "border-brand-500 bg-brand-50 text-brand-700" : ""}`}
-        aria-pressed={operation === key} onClick={() => setOperation(key as CoreOperation)}>{title}</button>)}
-    </nav>
-    <Editor key={operation} operation={operation} caseReference={context?.id} />
+    <label className="mb-3 block max-w-lg">نوع الحساب
+      <select className={fieldClass} aria-label="نوع الحساب" value={operation} onChange={event=>setOperation(event.target.value as CoreOperation)}>
+        {Object.entries(operationNames).filter(([key])=>key!=="portfolio"&&key!=="portfolio_batch").map(([key,title])=><option key={key} value={key}>{title}</option>)}
+      </select>
+    </label>
+    <Editor key={operation} operation={operation} caseReference={context?.id} cases={cases}
+      caseEditor={context&&operation==="comparison"?<CaseLab key={context.id} id={context.id}
+        target={caseLabForecast(context.approval)} approvedInput={context.approval?.input}
+        period={context.period} budget={context.budget}/>:undefined}/>
+
   </section>;
 }

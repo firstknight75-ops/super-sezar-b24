@@ -59,7 +59,7 @@
 | البند | الموجود | الاختبار | النتيجة | الدليل |
 |---|---|---|---|---|
 | البدائل السبعة والقيود والوردية | مخطط + طابور وردية | `tests/case-lab.test.mjs`, `tests/commercial-release.test.mjs` | آلي | نجاح |
-| محفظة أكبر من 16 مرشحًا | حل دقيق ≤16، وجشع+تبديل حتمي فوقه، حد 100 | `tests/strategy-portfolio.test.mjs` | آلي | `method="heuristic"` |
+| محفظة أكبر من 16 مرشحًا | حل دقيق حتى 16، وفوقها بحث حتمي بالإضافات الفردية والثنائيات المتآزرة والتبديل، حد 100 | `tests/strategy-portfolio.test.mjs` | آلي | `method="heuristic"`، ويُختبر اختيار زوج يعطي 80 رغم أن أثر كل مشروع منفردًا سالب |
 | وضوح الفرق بين الدقيق والتقريبي | سطر `method` + الحد + غير المقدَّر | `tests/strategy-portfolio.test.mjs` + فحص نصي | آلي | يقرأ من `data.method` |
 | تقرير خطأ النموذج التاريخي | غير مطبق | — | مفتوح | خارج نطاق هذه الدفعة |
 
@@ -121,7 +121,7 @@
 | البند | الموجود | الاختبار | النتيجة | الدليل |
 |---|---|---|---|---|
 | تثبيت أول بدخول إداري | `SEZAR_BOOTSTRAP` | `tests/account-upgrade.test.mjs` | آلي | نجاح |
-| فحص جاهزية يفصل القواعد عن الإدارة | `/api/health` | `tests/commercial-release.test.mjs` | آلي | `ready/database/administrator/mode` |
+| فحص الجاهزية ووضع التشغيل التجاري | `/api/health`، ثم `/api/cycle` بجلسة مخوّلة | `tests/commercial-release.test.mjs` و`tests/release-guards.test.mjs` | آلي | الجاهزية `200 {"ok":true}` أو `503 {"ok":false}`، ويفحص أمر القبول `mode=live` من دورة القرار |
 | نسخ/استعادة متسقة أثناء التشغيل | قفل الاثنتين + فحص مراجع مشتركة (`case_tasks.ownerId`, `decision_log.actor_id`, `task_notifications.assignee_id`, `notification_recipients.account_id`) | `tests/backup-restore.test.mjs`, `tests/backup-online.test.mjs` | آلي | `consistency=paired-writer-lock` |
 | استعادة المجموعة وفتح قضية معتمدة ودليلها | نسخ ثم استعادة ثم تشغيل التطبيق | `tests/backup-online.test.mjs`, `tests/commercial-release.test.mjs` | آلي | القضية `approved` بعد الاستعادة مع دليلها، و`caseImpact` بعد استعادة المجموعة الكاملة |
 | مسار التحصيل وحزمة التمويل حتى الأثر الموثق | قضية `cash` تُغلق بقياس، وحزمة معتمدة تُربط بأثر 400 ونسخة 0.6 | `tests/commercial-release.test.mjs` | آلي (بيانات اختبار) | `stage=closed` + `caseImpact[0].reference=AR-FINAL` |
@@ -146,7 +146,7 @@
 
 ## قبول التشغيل القابل للتشغيل محليًا
 
-شُغّل على بناء الإنتاج في **وضع live** (`SEZAR_DEMO=0`, `SEZAR_COMMERCIAL=1`، قاعدة فارغة، `/api/health` = `ready:true, mode:live`) عبر HTTP محلي، لأن مضيف HTTPS للشركة غير متاح:
+شُغّل على بناء الإنتاج في **وضع live** (`SEZAR_DEMO=0`, `SEZAR_COMMERCIAL=1`، قاعدة فارغة) عبر HTTP محلي، لأن مضيف HTTPS للشركة غير متاح. في الإصدار الحالي يتحقق الأمر من `{"ok":true}` من مسار الجاهزية ومن `mode=live` عبر دورة القرار بجلسة مخوّلة.
 
 | الأمر | النتيجة |
 |---|---|
@@ -163,7 +163,7 @@
    `node scripts/production-acceptance.mjs month --base https://host --cookie-file session.txt --month 2026-11 --expected finance.json`.
    الدليل: نجاح الأمر + ملف مطابقة موقّع.
 2. **الحمل**: `load --requests 400 --concurrency 20 --max-p95 800` على مضيف القبول، وسجّل p50/p95 والأخطاء.
-3. **HTTPS وبيئة live**: `health` بلا `--allow-http`، مع `ready=true` و`mode=live`.
+3. **HTTPS وبيئة live**: `health` بلا `--allow-http`، مع استجابة `{"ok":true}` من `/api/health`، وجلسة مخوّلة تقرأ `mode=live` من `/api/cycle`.
 4. **المسارات الثلاثة**: مسار التحصيل وحزمة التمويل مُثبتان آليًا في `commercial-release`؛ يبقى مسار **المخزون** حتى الإغلاق على بيانات الشركة، ثم
    `journey --base https://host --cookie-file session.txt --manifest journey.json` بمفاتيح `stockCase` و`collectionCase` و`fundingId`.
 5. **ألوان الاستثناءات**: إنشاء استثناء حقيقي في بيئة القبول ولقطة للشاشة.

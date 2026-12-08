@@ -1,7 +1,7 @@
 [Unit]
 Description=SUPER SEZAR paired database backup
 Documentation=file://@APP_DIR@/docs/COMMERCIAL_RUNBOOK_AR.md
-ConditionPathExists=@APP_DIR@/scripts/commercial-backup.mjs
+ConditionPathExists=@APP_DIR@/scripts/encrypted-backup.sh
 
 [Service]
 Type=oneshot
@@ -10,10 +10,12 @@ Group=@GROUP@
 WorkingDirectory=@APP_DIR@
 Environment=SEZAR_ACCOUNTS_DB=@DATA_DIR@/accounts.sqlite
 Environment=SEZAR_CYCLE_DB=@DATA_DIR@/decision-cycle.sqlite
-# Each run writes a timestamped folder; the script verifies the manifest and
-# both quick_check/foreign_key_check results before it exits successfully.
+Environment=SEZAR_BACKUP_STAGE_DIR=@STAGE@
+Environment=SEZAR_BACKUP_RECIPIENT=@RECIPIENT@
+Environment=SEZAR_BACKUP_NODE=@NODE@
+# Plaintext lives only in a private staging directory on the encrypted data volume.
 # %%Y and friends are literal percent signs: a bare % starts a systemd specifier.
-ExecStart=/bin/sh -c 'set -e; exec @NODE@ @APP_DIR@/scripts/commercial-backup.mjs backup "@BACKUP_DIR@/$(date -u +%%Y%%m%%dT%%H%%M%%S)"'
+ExecStart=/bin/sh -c 'set -e; exec /bin/bash @APP_DIR@/scripts/encrypted-backup.sh backup "@BACKUP_DIR@/$(date -u +%%Y%%m%%dT%%H%%M%%S).tar.gpg"'
 Nice=10
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7

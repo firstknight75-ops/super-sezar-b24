@@ -183,12 +183,11 @@ export function CaseView({c,role,today,send,busy,openModel,permissions,toolbar,f
          <dt>مرجع طلب الحساب</dt><dd>{c.approval.provenance.requestId}</dd>
          <dt>بصمة المدخلات</dt><dd className="break-all">{c.approval.provenance.inputFingerprint}</dd>
        </dl>:<p>منشأ الحساب غير مسجل لهذه اللقطة.</p>}
-       {c.approval.approvalAudit!==undefined&&<details><summary>تفويض الاعتماد</summary><pre dir="ltr">{JSON.stringify(c.approval.approvalAudit,null,2)}</pre></details>}
-       {c.approval.input!==undefined&&<details><summary>المدخلات المحفوظة</summary><pre dir="ltr" className="max-h-64 overflow-auto">{JSON.stringify(c.approval.input,null,2)}</pre></details>}{c.approval.result&&<pre dir="ltr" className="max-h-64 overflow-auto">{JSON.stringify(c.approval.result,null,2)}</pre>}</details>}
+     </details>}
      {!!c.correctionHistory?.length&&<details><summary>قياسات الدورات السابقة</summary>{c.correctionHistory.map(cycle=><section key={cycle.version}>
        {cycle.measures.map(m=><p key={m.offset}>{m.offset} أيام · {money(m.actual)} · {m.source}</p>)}</section>)}</details>}
      {c.log.length>0&&<ol className="cc-timeline" aria-label="سجل القرار">{c.log.map((e,i)=><li key={i}><i aria-hidden="true"/><div><b>{e.action}</b><small>{e.actor} · {dateText(e.at)}</small>{e.note&&<p>{e.note}</p>}</div></li>)}</ol>}
-     {openModel && <button type="button" className="cc-text-action" onClick={openModel}>افتح مختبر العقل الحسابي <ArrowUpLeft size={14}/></button>}
+     {openModel && <button type="button" className="cc-text-action" onClick={openModel}>افتح مختبر القرارات <ArrowUpLeft size={14}/></button>}
    </details>
  </>;
 }

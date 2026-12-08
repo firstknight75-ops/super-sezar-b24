@@ -62,7 +62,7 @@ type AllocationInput=z.infer<typeof allocationInput>;
 
 // Portfolio size is bounded by the document schema (100 works per result).
 // Up to 16 candidates are solved exactly; larger groups use a deterministic
-// greedy plus swap search so a saved portfolio is never rejected for size.
+// greedy search with declared synergy pairs and swaps.
 export const portfolioCandidateLimit=100;
 export const portfolioExactLimit=16;
 
@@ -92,10 +92,11 @@ export function allocateStrategicPortfolio(portfolio:StrategicPortfolio,input:Al
     return best;
   }
 
-  // Deterministic heuristic for larger groups: greedy marginal impact per
-  // budget unit, then single swaps that improve the modeled impact. Ties are
-  // broken by candidate order, so the same portfolio always yields one answer.
+  // Compare single additions with joint additions of declared positive pairs.
+  // Keep a singleton-only run because selecting a pair early can crowd out a
+  // stronger combination later under the same budget and hours.
   function heuristicSolve(budget:number){
+    const epsilon=1e-9;
     const measure=(items:StrategicWork[])=>{
       const ids=new Set(items.map(item=>item.id));
       const synergy=pairs.reduce((sum,pair)=>sum+(ids.has(pair.first)&&ids.has(pair.second)?pair.impact:0),0);
@@ -104,33 +105,66 @@ export function allocateStrategicPortfolio(portfolio:StrategicPortfolio,input:Al
     const spend=(items:StrategicWork[])=>items.reduce((sum,item)=>sum+item.budget,0);
     const hours=(items:StrategicWork[])=>items.reduce((sum,item)=>sum+item.hours,0);
     const fits=(items:StrategicWork[])=>spend(items)<=budget&&hours(items)<=input.hours;
-    let chosen:StrategicWork[]=[],rest=[...candidates];
-    for(;;){
-      let pick:{item:StrategicWork;gain:number}|null=null;
-      for(const item of rest){
-        const next=[...chosen,item];
-        if(!fits(next))continue;
-        const gain=measure(next).impact-measure(chosen).impact;
-        if(!pick||gain>pick.gain+(1e-9)||
-          Math.abs(gain-pick.gain)<=1e-9&&(item.budget<pick.item.budget||
-            item.budget===pick.item.budget&&item.id<pick.item.id))pick={item,gain};
-      }
-      if(!pick||pick.gain<=1e-9)break;
-      chosen.push(pick.item);rest=rest.filter(item=>item.id!==pick!.item.id);
-    }
-    for(let pass=0;pass<3;pass++){
-      let improved=false;
-      for(const out of chosen)for(const inside of rest){
-        const next=chosen.filter(item=>item.id!==out.id).concat(inside);
-        if(!fits(next))continue;
-        if(measure(next).impact>measure(chosen).impact+1e-9){
-          chosen=next;rest=rest.filter(item=>item.id!==inside.id).concat(out);improved=true;
+    const moves=candidates.map(item=>[item]);
+    const pairMoves=pairs.filter(pair=>pair.impact>0).map(pair=>
+      [candidates[indices.get(pair.first)!],candidates[indices.get(pair.second)!]]
+        .sort((a,b)=>indices.get(a.id)!-indices.get(b.id)!));
+    type Move={items:StrategicWork[];gain:number;budget:number;key:string};
+
+    function search(additions:StrategicWork[][],revisitAdditions:boolean){
+      let chosen:StrategicWork[]=[];
+      const available=new Set(candidates);
+      function addWhileImproving(){
+        for(;;){
+          let pick:Move|null=null;
+          const current=measure(chosen).impact;
+          for(const items of additions){
+            if(!items.every(item=>available.has(item)))continue;
+            const next=[...chosen,...items];
+            if(!fits(next))continue;
+            const gain=measure(next).impact-current;
+            if(gain<=epsilon)continue;
+            const move={items,gain,budget:spend(items),key:items.map(item=>item.id).sort().join("|")};
+            if(!pick||gain>pick.gain+epsilon||
+              Math.abs(gain-pick.gain)<=epsilon&&(move.budget<pick.budget||
+                move.budget===pick.budget&&move.key<pick.key))pick=move;
+          }
+          if(!pick)return;
+          chosen.push(...pick.items);
+          for(const item of pick.items)available.delete(item);
         }
       }
-      if(!improved)break;
+      addWhileImproving();
+      for(let pass=0;pass<3;pass++){
+        let improved=false;
+        for(const out of [...chosen]){
+          // Check the remaining candidates in order. After the first swap,
+          // further fitting improvements on this pass are additions.
+          for(const inside of [...available]){
+            if(!available.has(inside))continue;
+            const replacing=chosen.includes(out);
+            const retained=replacing?chosen.filter(item=>item!==out):chosen;
+            const next=[...retained,inside];
+            if(!fits(next)||measure(next).impact<=measure(chosen).impact+epsilon)continue;
+            chosen=next;
+            available.delete(inside);
+            if(replacing)available.add(out);
+            improved=true;
+          }
+        }
+        if(!improved)break;
+        if(revisitAdditions)addWhileImproving();
+      }
+      return {items:chosen,budget:spend(chosen),hours:hours(chosen),...measure(chosen)};
     }
-    const modeled=measure(chosen);
-    return {items:chosen,budget:spend(chosen),hours:hours(chosen),impact:modeled.impact,synergy:modeled.synergy};
+
+    const single=search(moves,false);
+    if(!pairMoves.length)return single;
+    const joint=search([...moves,...pairMoves],true);
+    if(joint.impact>single.impact+epsilon)return joint;
+    if(Math.abs(joint.impact-single.impact)<=epsilon&&(joint.budget<single.budget||
+      joint.budget===single.budget&&joint.hours<single.hours))return joint;
+    return single;
   }
 
   function solve(budget:number){

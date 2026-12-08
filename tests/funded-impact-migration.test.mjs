@@ -38,9 +38,7 @@ test("legacy funded impact rows gain share=1 and basis='legacy', and the databas
   try{
     const response=await fetch(server.base+"/api/health");
     const health=await response.json();
-    assert.equal(health.ready,true);
-    assert.equal(health.database,true);
-    assert.equal(health.administrator,true);
+    assert.deepEqual(health,{ok:true});
   }finally{await server.close();}
 
   const d=new DatabaseSync(cycle);

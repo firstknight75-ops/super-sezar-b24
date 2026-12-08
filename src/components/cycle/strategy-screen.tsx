@@ -105,7 +105,7 @@ function Attribution({metric,data}:{metric:ResultMetric;data:StrategyView}){
     (metric.reading.actual-metric.baseline)*(metric.direction==="increase"?1:-1);
   return <details className="cc-details" open>
     <summary>الأثر المنسوب إلى {metric.title}: {format.format(attributed)} {metric.reading.unit}</summary>
-    <div className="overflow-x-auto">
+    <div className="sezar-scroll-table" tabIndex={0} role="region" aria-label="تفاصيل الأهداف الاستراتيجية">
       <table className="sezar-table"><thead><tr>
         {["العمل المموّل","الأثر المسجّل","النسبة","المنسوب","أساس النسبة","القضية والدليل"].map(label=><th key={label} scope="col">{label}</th>)}
       </tr></thead><tbody>{rows.map(row=><tr key={row.caseId}>
@@ -199,7 +199,7 @@ export function StrategyScreen(){
         <p>{item.owner} · <bdi>{item.start}</bdi> إلى <bdi>{item.end}</bdi></p>
         <p>التقدّم {show(item.progress.percent)}{item.progress.percent!==null?"٪":""} · المسار المتوقع {show(item.progress.pace)}٪</p>
         {item.progress.percent!==null&&<meter className="sezar-kpi-meter" min={0} max={100} value={item.progress.percent} aria-label={"تقدّم "+item.title}/>}
-        {item.metrics.length>0&&<div className="overflow-x-auto" tabIndex={0} role="region" aria-label={"قياسات "+item.title}>
+        {item.metrics.length>0&&<div className="sezar-scroll-table" tabIndex={0} role="region" aria-label={"قياسات "+item.title}>
           <table className="sezar-table"><thead><tr>
             {["القياس","النوع","الأساس","المستهدف","الفعلي","التقدّم","الحالة","المصدر"].map(label=><th key={label} scope="col">{label}</th>)}
           </tr></thead><tbody>{item.metrics.map(metric=><tr key={metric.id}>

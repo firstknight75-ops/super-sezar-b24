@@ -7,19 +7,26 @@ import { projectPoint } from "@/lib/geo/projection";
 
 export type OverlayId = "none" | "points" | "routes" | "heat";
 
-const SEVERITY_COLOR: Record<Severity, string> = {
-  red: "var(--danger)", amber: "var(--warn)", green: "var(--ok)",
+export const SEVERITY_COLOR: Record<Severity, string> = {
+  red: "#b5253f", amber: "#9a6006", green: "#247454",
+};
+
+export const LAYER_COLOR: Record<LayerId,string> = {
+  sales:"#215ea4", profit:"#188254", coverage:"#087f88", reps:"#7249b0",
+  warehouses:"#9a6006", credit:"#aa3d59", competition:"#bb541a", issues:SEVERITY_COLOR.red,
 };
 
 /** مقياس لوني واحد لكل طبقة — أفتح للأدنى وأغلق للأعلى، ورمادي منقّط لغياب البيانات */
 export function layerColor(layer: LayerId, value: number | null, min: number, max: number): string {
   if (value === null || Number.isNaN(value)) return "url(#no-data)";
-  const raw = Math.max(0, Math.min(1, (value - min) / (max - min || 1)));
+  const span=max-min;
+  const raw=layer==="profit"&&value<0
+    ? Math.min(1,Math.abs(value)/Math.max(1,Math.abs(min)))
+    : span===0?0.75:Math.max(0,Math.min(1,(value-min)/span));
   // الطبقات الكمّية تُقاس بجذر النسبة حتى لا تُحجب المحافظات الصغيرة بجانب بغداد
   const t = ["coverage", "credit", "issues"].includes(layer) ? raw : Math.sqrt(raw);
-  const amount = 16 + Math.round(t * 74);
-  const token = layer === "credit" ? "var(--danger)" : layer === "competition" ? "var(--finance)"
-    : layer === "reps" ? "var(--role)" : layer === "warehouses" ? "var(--brass)" : "var(--action)";
+  const amount = 38 + Math.round(t * 62);
+  const token=layer==="profit"&&value<0?SEVERITY_COLOR.red:LAYER_COLOR[layer];
   return `color-mix(in srgb, ${token} ${amount}%, #fff)`;
 }
 
@@ -48,10 +55,23 @@ export interface MapPointMarker {
   onClick?: () => void;
 }
 
+type CityBubble = {
+  id: string;
+  province: string;
+  name: string;
+  place?:string;
+  at: [number, number];
+  value: number | null;
+  label: string;
+  severity?: Severity | null;
+  selected: boolean;
+  onSelect: () => void;
+};
+
 export function GeoCanvas({
   country, layer, values, activeProvince, onProvince, detail, overlay,
   height = 460, showCityLabels = true, emptyFill = "hatch", markerScale = 1,
-  showProvinceLabels = true, markers,
+  showProvinceLabels = true, markers, cityBubbles = false, districtBubbles = [],
 }: {
   country: CountryGeo;
   layer: LayerId;
@@ -66,6 +86,8 @@ export function GeoCanvas({
   markerScale?: number;
   showProvinceLabels?: boolean;
   markers?: MapPointMarker[];
+  cityBubbles?: boolean;
+  districtBubbles?: CityBubble[];
 }) {
   const numeric = [...values.values()].map((entry) => entry.value).filter((value): value is number => value !== null);
   const min = numeric.length ? Math.min(...numeric) : 0;
@@ -89,13 +111,28 @@ export function GeoCanvas({
     placed.push(point);
     return true;
   };
+  const bubbleCities: CityBubble[] = !cityBubbles ? [] : districtBubbles.length ? districtBubbles :
+    country.provinces.flatMap((province) => {
+      const entry = values.get(province.code);
+      if (!entry) return [];
+      const city = cities.find((item) => item.province === province.code);
+      const selected = activeProvince === province.code;
+      return [{
+        ...entry, id: province.code, province: province.code, name: province.name, place:city?.name!==province.name?city?.name:undefined,
+        at: city?.at ?? province.centroid, selected, onSelect: () => onProvince(selected ? null : province.code),
+      }];
+    });
+  const bubbleValues = bubbleCities.flatMap(({ value }) => value === null ? [] : [value]);
+  const maxMagnitude = Math.max(1, ...bubbleValues.map(Math.abs));
+  const bubbleMin = bubbleValues.length ? Math.min(...bubbleValues) : 0;
+  const bubbleMax = bubbleValues.length ? Math.max(...bubbleValues) : 1;
   const radiusFor = (value: number) => 4 + 10 * Math.sqrt(Math.max(0, value) / Math.max(1, max));
 
   return (
     <svg
       viewBox={viewBox}
-      style={{ width: "100%", height, display: "block", background: "#f7f6f1" }}
-      role="img"
+      style={{ width: "100%", height, display: "block", background: cityBubbles?"#e7edf2":"#f7f6f1" }}
+      role={cityBubbles?"group":"img"}
       aria-label={`خريطة ${country.name} — ${layer}`}
       onClick={(event) => { if (event.target === event.currentTarget) onProvince(null); }}
     >
@@ -109,10 +146,15 @@ export function GeoCanvas({
         </filter>
       </defs>
 
+      {cityBubbles&&<g fill="none" stroke="#354b60" aria-hidden="true" pointerEvents="none">
+        {country.provinces.map(province=><path key={province.code} d={province.path} strokeWidth={3.2}
+          strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>)}
+      </g>}
+
       {country.provinces.map((province) => {
         const entry = values.get(province.code);
         const isActive = activeProvince === province.code;
-        const fill = entry?.severity
+        const fill = cityBubbles?(isActive?"#d5e4ee":"#f8fafb"):entry?.severity
           ? `color-mix(in srgb, ${SEVERITY_COLOR[entry.severity]} 62%, #fff)`
           : entry?.value === null || entry === undefined
             ? (emptyFill === "plain" ? "#f2efe7" : "url(#no-data)")
@@ -120,9 +162,10 @@ export function GeoCanvas({
         return (
           <g key={province.code}>
             <path
+              data-province-boundary={cityBubbles?province.code:undefined}
               d={province.path}
               fill={fill}
-              stroke={isActive ? "var(--ink)" : "#ffffff"}
+              stroke={cityBubbles?"none":isActive?"var(--ink)":"#ffffff"}
               strokeWidth={isActive ? 2.4 : 0.9}
               style={{ cursor: "pointer", transition: "fill .15s" }}
               onClick={() => onProvince(isActive ? null : province.code)}
@@ -133,19 +176,28 @@ export function GeoCanvas({
         );
       })}
 
-      {active && detail?.province === active.code && country.districts
+      {cityBubbles&&<g fill="none" stroke="#687e92" aria-hidden="true" pointerEvents="none">
+        {country.provinces.map(province=><path key={province.code} d={province.path}
+          strokeWidth={1.1} strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>)}
+      </g>}
+
+      {active && (cityBubbles || detail?.province === active.code) && country.districts
         .filter((district) => district.province === active.code)
         .map((district) => (
           <path
             key={district.id}
             d={district.path}
             fill="none"
-            stroke="#ffffff"
-            strokeWidth={0.9}
+            stroke={cityBubbles?"#6b8498":"#ffffff"}
+            strokeWidth={cityBubbles?1.05:.9}
+            vectorEffect={cityBubbles?"non-scaling-stroke":undefined}
             strokeDasharray="3 2"
             style={{ pointerEvents: "none" }}
           />
         ))}
+
+      {cityBubbles&&active&&<path d={active.path} fill="none" stroke="#182f45" strokeWidth={2.6}
+        strokeLinejoin="round" vectorEffect="non-scaling-stroke" aria-hidden="true" pointerEvents="none"/>}
 
       {overlay === "routes" && detail?.routes.map((route, index) => (
         <line
@@ -211,7 +263,34 @@ export function GeoCanvas({
         </g>
       ))}
 
-      {showCityLabels && cities.map((city) => {
+      {bubbleCities.map((city) => {
+        const { value, selected } = city;
+        const noData = value === null;
+        const radius = noData ? 5 : 5 + (districtBubbles.length ? 9 : 20) * Math.sqrt(Math.abs(value) / maxMagnitude);
+        const color = city.severity ? SEVERITY_COLOR[city.severity] : layerColor(layer, value, bubbleMin, bubbleMax);
+        const label = `${city.name}${city.place?` (${city.place})`:""} — ${city.label}`;
+        return <g key={city.id}>
+          <circle data-city-bubble={city.id} data-value={value ?? undefined} cx={city.at[0]} cy={city.at[1]} r={radius}
+            fill={color} stroke={selected ? "#182f45" : noData ? "#607484" : "#fff"}
+            strokeWidth={selected ? 3 : 1.5} tabIndex={0} role="button" aria-label={label} aria-pressed={selected}
+            style={{cursor: "pointer", transition: "r .16s, fill .16s"}}
+            onClick={city.onSelect} onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                city.onSelect();
+              }
+            }}><title>{label}</title></circle>
+          {free(city.at) && <text x={city.at[0]} y={city.at[1] + radius + 13} textAnchor="middle" fontSize={14} fontWeight={750}
+            fill="var(--ink)" style={{pointerEvents: "none", paintOrder: "stroke", stroke: "#fff", strokeWidth: 3.5, strokeLinejoin:"round"}}>{city.name}</text>}
+        </g>;
+      })}
+
+      {cityBubbles&&!active&&country.provinces.filter(province=>!values.has(province.code)).map(province=>
+        free(province.centroid)&&<text key={province.code} x={province.centroid[0]} y={province.centroid[1]}
+          textAnchor="middle" fontSize={13} fontWeight={650} fill="#465a6d" pointerEvents="none"
+          style={{paintOrder:"stroke",stroke:"#fff",strokeWidth:3}}>{province.name}</text>)}
+
+      {!cityBubbles&&showCityLabels && cities.map((city) => {
         free(city.at);
         const entry = values.get(city.province);
         const radius = layer === "issues" && entry?.value ? radiusFor(entry.value) : 0;
@@ -229,7 +308,7 @@ export function GeoCanvas({
         );
       })}
 
-      {showProvinceLabels && country.provinces.map((province) => {
+      {!cityBubbles&&showProvinceLabels && country.provinces.map((province) => {
         const entry = values.get(province.code);
         if (!entry || entry.value === null) return null;
         if (["IQ-BG", "IQ-BA", "IQ-AR", "IQ-NI", "IQ-NA", "IQ-SU"].includes(province.code) && showCityLabels) return null;

@@ -1,0 +1,12 @@
+[Unit]
+Description=SUPER SEZAR PMO and SMO daily report
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=sezar
+Group=sezar
+WorkingDirectory=/srv/sezar/app
+EnvironmentFile=/etc/sezar/portfolio-report.env
+ExecStart=/usr/bin/node scripts/portfolio-report.mjs
+NoNewPrivileges=true

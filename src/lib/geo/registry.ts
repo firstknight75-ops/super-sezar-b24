@@ -65,7 +65,8 @@ export const CYCLE_CITY_TO_PROVINCE: Record<string, string> = {
 export const provinceName = (code: string, countryId = DEFAULT_COUNTRY) =>
   provinceOf(countryGeo(countryId), code)?.name ?? code;
 
-export const cycleCityProvince = (city: string, countryId = DEFAULT_COUNTRY) =>
-  CYCLE_CITY_TO_PROVINCE[city] ??
-  countryGeo(countryId).provinces.find((province) => province.name === city)?.code ??
-  "";
+export function cycleCityProvince(city: string, countryId = DEFAULT_COUNTRY) {
+  const alias = Object.hasOwn(CYCLE_CITY_TO_PROVINCE, city) ? CYCLE_CITY_TO_PROVINCE[city] : undefined;
+  return countryGeo(countryId).provinces.find((province) =>
+    province.code === alias || province.name === city || province.nameEn === city)?.code ?? "";
+}

@@ -1,0 +1,6 @@
+import Caddyfile.common
+
+https://{$SEZAR_SITE_ADDRESS} {
+	tls internal
+	import sezar_https
+}

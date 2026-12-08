@@ -1,0 +1,10 @@
+[Unit]
+Description=SUPER SEZAR access-denial alerts
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/sezar/app
+ExecStart=/bin/bash -o pipefail -c 'journalctl -u sezar.service --since "5 minutes ago" -o cat --no-pager | /usr/bin/node scripts/security-alerts.mjs'
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true

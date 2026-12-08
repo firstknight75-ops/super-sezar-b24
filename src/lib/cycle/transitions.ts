@@ -2,7 +2,7 @@ import type { Case, Role, Stage } from "./domain";
 import { terminal } from "./domain";
 
 export type CaseAction =
-  | "request-opinion" | "finance-review" | "approve" | "reject"
+  | "raise-case" | "request-opinion" | "finance-review" | "approve" | "reject"
   | "change" | "assign" | "reassign" | "proof" | "measure" | "retry" | "stop" | "set-period";
 
 export type RejectionReason =
@@ -28,6 +28,7 @@ export type Transition = {
 };
 
 export const TRANSITIONS: Transition[] = [
+  { action:"raise-case",from:"*",to:"proposed",roles:r=>r==="sales" },
   { action: "approve", from: "proposed", to: "approved", roles: (r) => r === "gm" },
   { action: "reject", from: "proposed", to: "rejected", roles: (r) => r === "gm" },
   { action: "change", from: "proposed", to: "proposed", roles: (r) => r === "gm" },

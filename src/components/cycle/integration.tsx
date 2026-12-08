@@ -5,12 +5,14 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Calculator, ClipboardCheck } from "lucide-react";
 import { Button as LegacyButton } from "@/components/ui/button";
-import { stages, roles, legacyCaseIds, terminal, type Case, type Role, type State } from "@/lib/cycle/domain";
+import { commercialHandoff, stages, roles, legacyCaseIds, terminal, type Case, type Role, type State } from "@/lib/cycle/domain";
 import type { Role as AppRole } from "@/lib/dcb/types";
 import { allowed, mayReadCase } from "@/lib/access/policy";
 import { useDcb } from "@/lib/dcb/store";
 import type { CoreOperation } from "@/lib/decision-core/examples";
-import { Ask, Deviations, Execution, Learning, Market, Offers, War } from "./spaces";
+import { Deviations, Execution, Learning, Market, War } from "./spaces";
+import {Ask} from "./ask-me";
+import {Offers} from "./commercial-offers";
 import { CaseList, CaseView, Panel, useOpenCase, ranking, type Send } from "./ui";
 
 type ReadState=Pick<State,"cases"|"visits"|"notifications">&{today:string;mode:"demo"|"live";demoExemptProofSeparation?:boolean};
@@ -153,9 +155,12 @@ export function IntegratedCase({appRole,openCore}:{appRole:AppRole;openCore:(ope
   const toolbar=record&&account&&allowed(account,"core")&&["sales","stock","offer"].includes(record.topic)?<div className="cc-toolbar" role="group" aria-label="تحليلات العقل الحسابي لهذه القضية">
         <span><Calculator size={15} aria-hidden="true"/> تحليلات القضية</span>
         <button type="button" className="cc-chip" onClick={()=>openCore("comparison",{id:record.id,title:record.title})}>قارن الاستمرار والتحويل والعرض</button>
-        <button type="button" className="cc-chip" onClick={()=>openCore("portfolio",{id:record.id,title:record.title})}>وزّع الميزانية على الإجراءات</button>
-        <button type="button" className="cc-chip" onClick={()=>openCore("portfolio_batch",{id:record.id,title:record.title})}>قارن المحللات على خطة القضية</button>
       </div>:null;
+  if(record?.offer&&record.stage==="proposed"&&appRole!=="sales"&&appRole!=="admin")
+    return <section className="cc-integrated" aria-label="سجل القضية">
+      <div><LegacyButton type="button" variant="ghost" onClick={closeCase}><ArrowRight size={16}/> العودة إلى الشاشة</LegacyButton></div>
+      <Feedback/><Offers cases={[record]} send={send} busy={busy} detail/>
+    </section>;
   return <section className="cc-integrated" aria-label="سجل القضية">
     <div className="cc-workbar">
       <LegacyButton type="button" variant="ghost" onClick={closeCase}><ArrowRight size={16}/> العودة إلى الشاشة</LegacyButton>
@@ -167,6 +172,20 @@ export function IntegratedCase({appRole,openCore}:{appRole:AppRole;openCore:(ope
       </label>
     </div>
     <Feedback/>
+    {record&&appRole==="commercial"&&account&&allowed(account,"approvals")&&!commercialHandoff(record)&&
+      <Panel title="رفع القضية للإدارة">
+        <form className="cc-form" onSubmit={event=>{
+          event.preventDefault();void send({id:record.id,version:record.version,action:"raise-case",
+            note:new FormData(event.currentTarget).get("handoff")});
+        }}>
+          <label>ملخص المشكلة والقرار المطلوب<textarea required name="handoff" maxLength={250}/></label>
+          <button className="cc-btn" disabled={busy}>ارفع القضية للإدارة</button>
+        </form>
+      </Panel>}
+    {record&&commercialHandoff(record)&&<Panel title="ملخص الرفع من الإدارة التجارية">
+      <p>{commercialHandoff(record)?.note}</p><small>{commercialHandoff(record)?.actor}</small>
+    </Panel>}
+    {record&&appRole==="gm"&&!commercialHandoff(record)&&<p className="cc-muted">انحراف في سجل الرصد · لم يرفعه المدير التجاري.</p>}
     {record?.offer&&state?.cases.filter(p=>p.id!==record.id&&p.stage==="closed"&&p.offer?.channel===record.offer?.channel&&p.city===record.city&&p.product===record.product&&p.measures.length&&p.measures.at(-1)!.actual<p.budget).map(p=><div className="cc-feedback" key={p.id}>عرض مماثل انتهى بخسارة · <Link href={"/cases/"+encodeURIComponent(p.id)}>راجع {p.title}</Link></div>)}
     {record&&state?<CaseView key={record.id} forms={<>{reassignForm}{periodForm}{reviewForms}</>} toolbar={toolbar} c={record} role={appRole==="sales"&&!record.tasks.some(t=>t.role==="sales"&&(t.owner===account?.name||t.owner===account?.username))?"observer":perspective} today={state.today} demoExempt={state.demoExemptProofSeparation}
       send={payload=>perspective==="observer"?Promise.resolve():send({...payload,role:perspective})} busy={busy}
@@ -201,7 +220,7 @@ export function IntegrationView({id,appRole}:{id:IntegrationId;appRole:AppRole})
     id==="deviations"?<Deviations cases={cases} today={state.today} role={perspective==="observer"?"gm":perspective}/>:
     id==="market"?<Market cases={cases} today={state.today}/>:
     id==="execution"?<Execution visits={state.visits} role={perspective==="observer"?"gm":perspective} send={scopedSend} busy={busy}/>:
-    id==="offers"?<Offers cases={cases}/>:
+    id==="offers"?<Offers cases={cases} send={send} busy={busy}/>:
     <Learning cases={cases} today={state.today} role={perspective==="observer"?"gm":perspective}/>}
   </section>;
 }

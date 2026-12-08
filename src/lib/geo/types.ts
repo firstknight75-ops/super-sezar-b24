@@ -3,7 +3,7 @@ import type { ProjectionSpec } from "./projection";
 
 export type ChannelId = "wholesale" | "retail" | "supermarket" | "horeca";
 export type CustomerCategoryId = "gold" | "stable" | "atrisk" | "sleeping" | "new";
-export type LayerId = "sales" | "coverage" | "reps" | "warehouses" | "credit" | "competition" | "issues";
+export type LayerId = "sales" | "profit" | "coverage" | "reps" | "warehouses" | "credit" | "competition" | "issues";
 export type PeriodId = "current" | "previous" | "quarter";
 export type GeoPrecision = "point" | "district" | "province" | "unknown";
 export type Severity = "red" | "amber" | "green";
@@ -228,6 +228,7 @@ export interface MapIssueRow extends MapIssue {
 }
 
 export interface MapSummary {
+  dataMode?: "demo" | "case-register";
   country: { id: string; name: string; source: CountryGeo["source"]; viewBox: { w: number; h: number }; projection: ProjectionSpec };
   generatedAt: string;
   scope: { role: string; cities: string[]; restricted: boolean; excludedProvinces: string[] };
@@ -244,6 +245,7 @@ export interface MapSummary {
 }
 
 export interface MapDetail {
+  dataMode?: MapSummary["dataMode"];
   province: string;
   points: PosPoint[];
   warehouses: WarehouseRecord[];

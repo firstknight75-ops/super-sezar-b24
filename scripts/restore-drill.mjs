@@ -127,6 +127,7 @@ if(existsSync(serverScript)){
       const credentials=JSON.parse(await readFile(credentialsFile,"utf8"));
       const response=await fetch(base+"/api/access/login",{method:"POST",
         headers:{"Content-Type":"application/json"},body:JSON.stringify(credentials)});
+      if(response.status===202)fail("Use a scoped drill account or provide a current TOTP / one recovery code in the protected credentials file as the code field.");
       if(response.status!==200)fail(`login on the restored pair failed (${response.status})`);
       const cookie=response.headers.get("set-cookie")?.split(";")[0];
       const cycle=await fetch(base+"/api/cycle",{headers:{Cookie:cookie}});

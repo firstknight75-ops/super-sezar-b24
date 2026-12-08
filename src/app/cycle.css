@@ -40,8 +40,8 @@
 .cc-badge.cc-role{background:var(--role-soft);color:var(--role-deep)}
 
 /* الأزرار */
-.cc-btn,.cc-chip{display:inline-flex;cursor:pointer;align-items:center;justify-content:center;gap:7px;border:1px solid var(--action);border-radius:8px;background:var(--action);color:#fff;padding:7px 14px;min-height:38px;font-weight:600;font-size:14px;transition:background .12s,border-color .12s,filter .12s}
-.cc-btn:hover:not(:disabled){background:var(--action-deep);border-color:var(--action-deep)}.cc-btn:disabled{opacity:.5;cursor:not-allowed}
+.cc-btn,.cc-chip{display:inline-flex;cursor:pointer;align-items:center;justify-content:center;gap:7px;border:1px solid var(--action-deep);border-radius:8px;background:var(--action-deep);color:#fff;padding:7px 14px;min-height:38px;font-weight:600;font-size:14px;transition:background .12s,border-color .12s,filter .12s}
+.cc-btn:hover:not(:disabled){background:var(--color-emerald-800);border-color:var(--color-emerald-800)}.cc-btn:disabled{opacity:.5;cursor:not-allowed}
 .cc-btn-secondary,.cc-chip{background:#fff;color:var(--ink);border-color:var(--line)}
 .cc-btn-secondary:hover:not(:disabled){filter:none;background:var(--surface-2);border-color:#cfc9ba}
 .cc-chip{min-height:34px;padding:4px 11px;font-weight:550;font-size:13px}
@@ -153,3 +153,36 @@
 .cc-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
 .cc-toolbar>span{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:650;color:var(--role-deep);margin-inline-end:4px}
 .cc-row-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+
+.ask-me { display:grid; gap:14px; min-width:0; }
+.ask-me-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr)); gap:12px; }
+.ask-me-filters label { display:grid; gap:4px; min-width:0; font-size:13px; font-weight:650; }
+.ask-me-workspace { display:grid; grid-template-columns:minmax(220px,.78fr) minmax(0,2fr); gap:14px; align-items:start; }
+.ask-me-scope,.ask-me-records small { color:var(--ink-2); font-size:13px; }
+.ask-me-questions { display:grid; gap:6px; margin-block-start:12px; }
+.ask-me-questions button { display:flex; justify-content:space-between; align-items:center; gap:8px; text-align:start;
+  min-height:48px; padding:8px 10px; border:1px solid var(--line); border-inline-start:3px solid transparent;
+  border-radius:6px; background:var(--surface-2); color:var(--ink); cursor:pointer; font-size:13px; }
+.ask-me-questions button:hover,.ask-me-questions button[aria-pressed=true] { background:var(--role-soft); border-inline-start-color:var(--role); }
+.ask-me-questions button[aria-pressed=true] { font-weight:700; }
+.ask-me-questions small { flex:none; color:var(--ink-2); }
+.ask-me-results { min-width:0; }
+.ask-me-records,.ask-me-evidence { list-style:none; padding:0; margin:0; }
+.ask-me-records > li { padding-block:12px; display:grid; gap:5px; overflow-wrap:anywhere; }
+.ask-me-records > li + li { border-block-start:1px solid var(--line-2); }
+.ask-me-records small { display:block; }
+.ask-me-record-head { display:flex; justify-content:space-between; align-items:flex-start; gap:6px; flex-wrap:wrap; }
+.ask-me-record-head a { color:var(--role-deep); text-decoration:underline; text-underline-offset:3px; }
+.ask-me-record-head svg { display:inline-block; vertical-align:middle; }
+.ask-me-evidence li { border-inline-start:2px solid var(--line); padding-inline-start:8px; margin-block:6px; }
+@container sezar-workspace (max-width:740px) {
+  .ask-me-workspace { grid-template-columns:minmax(0,1fr); }
+}
+@media(max-width:740px) {
+  .ask-me-workspace { grid-template-columns:minmax(0,1fr); }
+}
+
+.cc-offer-proposals { display:grid; gap:14px; }
+.cc-offer-proposal { display:grid; gap:8px; border-block-end:1px solid var(--line-2); padding-block:10px 16px; }
+.cc-offer-proposal:last-child { border-block-end:0; }
+.cc-offer-proposal .cc-form { padding-block-start:10px; border-block-start:1px solid var(--line-2); }

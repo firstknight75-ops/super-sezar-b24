@@ -83,10 +83,10 @@ function bridgeDraft(period:NonNullable<LabInput["contribution"]>["plan"]|undefi
 }
 
 type FollowupTarget={name:string;kind:string};
-export function CaseLab({id,target,approvedInput}:{id:string;target?:FollowupTarget;approvedInput?:unknown}){
+export function CaseLab({id,target,approvedInput,period,budget}:{id:string;target?:FollowupTarget;approvedInput?:unknown;period?:number;budget?:number}){
   const [initial]=useState(()=>target?labInput.safeParse(approvedInput).data:undefined);
   const [alternatives,setAlternatives]=useState<Draft[]>(()=>initial?.alternatives.map(approvedDraft)??[draft("continue"),draft("transfer")]);
-  const [horizon,setHorizon]=useState(initial?.horizon.toString()??""),[cash,setCash]=useState(initial?.cashBudget.toString()??"");
+  const [horizon,setHorizon]=useState(initial?.horizon.toString()??period?.toString()??""),[cash,setCash]=useState(initial?.cashBudget.toString()??budget?.toString()??"");
   const [bridgeEnabled,setBridgeEnabled]=useState(!!initial?.contribution);
   const [bridge,setBridge]=useState<Record<"plan"|"actual",Record<string,string>>>(()=>({
     plan:bridgeDraft(initial?.contribution?.plan),actual:bridgeDraft(initial?.contribution?.actual),
@@ -116,7 +116,7 @@ export function CaseLab({id,target,approvedInput}:{id:string;target?:FollowupTar
         contribution:bridgeEnabled?{plan:bridgePeriod("plan"),actual:bridgePeriod("actual")}:undefined,
         alternatives:alternatives.map(row=>{
           const values=Object.fromEntries(quantities.slice(3).map(([key])=>[
-            key,Number(row[key])/ (["coldLoss","collectionRate","creditLoss"].includes(key)?100:1)
+            key,Number(key==="measureDay"&&!row[key]?horizon:row[key])/ (["coldLoss","collectionRate","creditLoss"].includes(key)?100:1)
           ])) as unknown as Omit<LabInput["alternatives"][number],"kind"|"name"|"executor"|"reference"|"assumption"|"demand">;
           return {...values,kind:row.kind,name:row.name,executor:row.executor,reference:row.reference,
             assumption:row.assumption,customer:row.customer?.trim()||undefined,supplier:row.supplier?.trim()||undefined,
@@ -127,7 +127,7 @@ export function CaseLab({id,target,approvedInput}:{id:string;target?:FollowupTar
               arrivalMinutes:Number(row.queue_arrivalMinutes),
             }:undefined,
             delayChance:Number(row.delayChance)/100,delayDays:Number(row.delayDays),
-            demand:[Number(row.low),Number(row.likely),Number(row.high)],
+            demand:[Number(row.low||row.likely),Number(row.likely),Number(row.high||row.likely)],
             stockPool:row.stockPool?.trim()||undefined,recipient:row.recipient?.trim()||undefined,
             poolUnits:row.poolUnits ? Number(row.poolUnits) : undefined,
             donorCoverage:row.donorEnabled==="yes"?{
@@ -174,7 +174,16 @@ export function CaseLab({id,target,approvedInput}:{id:string;target?:FollowupTar
               {Object.entries(labKinds).filter(([kind])=>index===0||kind!=="continue").map(([kind,title])=><option key={kind} value={kind}>{title}</option>)}
             </select></label>
             {descriptions.map(([key,title])=><label key={key}>{title}<input required maxLength={180} value={row[key]??""} onChange={e=>update(index,key,e.target.value)}/></label>)}
-            {quantities.map(([key,title])=><label key={key}>{title}<input required type="number" min="0" max={["coldLoss","collectionRate","creditLoss"].includes(key)?100:undefined} step="any" value={row[key]??""} onChange={e=>update(index,key,e.target.value)}/></label>)}
+            {quantities.filter(([key])=>["likely","price","unitCost","stock","capacity","shelfLife"].includes(key)||
+              row.kind!=="continue"&&["inbound","arrivalDay","intervention"].includes(key)).map(([key,title])=>
+              <label key={key}>{title}<input required type="number" min="0" step="any" value={row[key]??""} onChange={e=>update(index,key,e.target.value)}/></label>)}
+          </div>
+          <details className="cc-details"><summary>افتراضات إضافية للطلب والمخزون والائتمان</summary><div className="cc-grid2">
+            {quantities.filter(([key])=>!["likely","price","unitCost","stock","capacity","shelfLife","inbound","arrivalDay","intervention"].includes(key)).map(([key,title])=>
+              <label key={key}>{title}<input type="number" min="0" max={["coldLoss","collectionRate","creditLoss"].includes(key)?100:undefined}
+                step="any" value={row[key]??""} onChange={e=>update(index,key,e.target.value)}/></label>)}
+            {row.kind==="continue"&&quantities.filter(([key])=>["inbound","arrivalDay","intervention"].includes(key)).map(([key,title])=>
+              <label key={key}>{title}<input type="number" min="0" step="any" value={row[key]??""} onChange={e=>update(index,key,e.target.value)}/></label>)}
             <label>مرجع العميل عند تحليل الائتمان<input maxLength={180} value={row.customer??""} onChange={e=>update(index,"customer",e.target.value)}/></label>
             <label><input type="checkbox" checked={row.queueEnabled==="yes"}
               onChange={e=>update(index,"queueEnabled",e.target.checked?"yes":"")}/> محاكاة طابور وردية</label>
@@ -210,6 +219,7 @@ export function CaseLab({id,target,approvedInput}:{id:string;target?:FollowupTar
               <small>أدخل سعر الوحدة قبل الخصم وكلفة التفعيل في خانة كلفة التدخل.</small>
             </div>}
           </>}
+          </details>
           {index>0&&alternatives.length>2&&<button type="button" className="cc-btn" onClick={()=>{setAlternatives(items=>items.filter((_,i)=>i!==index));invalidate();}}>إزالة البديل</button>}
         </fieldset>)}
         <button type="button" className="cc-btn" disabled={alternatives.length>=7} onClick={()=>{setAlternatives([...alternatives,draft("operations")]);invalidate();}}>أضف بديلًا</button>

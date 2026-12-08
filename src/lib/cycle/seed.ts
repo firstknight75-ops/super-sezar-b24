@@ -1,4 +1,4 @@
-import { cities, daysFrom, karradaCaseId, roles, type Case, type Role, type State } from "./domain";
+import { cities, daysFrom, raisedCaseEvent, karradaCaseId, roles, type Case, type Role, type State } from "./domain";
 
 // dcb-isolation-allowed: legacy seed data (C8.5 item 18)
 import { approvals, deviations, tasks as legacyTasks } from "../dcb/data";
@@ -59,7 +59,8 @@ export function seed(today:string):State {
       plan:x.topic==="offer"?"اعتمد اختباراً محدوداً بميزانية ومدة ومقارنة بعد التنفيذ.":"نفّذ خطة استعادة منسّقة بين المبيعات والعمليات والتسويق، ثم قِس الأثر من مرجع واحد.",
       alternative:x.topic==="offer"?"أجّل العرض واختبره على عينة أصغر.":"ابدأ بالحسابات الأعلى قيمة وأجّل توسيع الخطة حتى القياس الأول.",
       budget:x.budget,expected:x.expected,duration:7,tasks,offer:x.offer,
-      log: history!=null?[{action:"أُغلق بدليل قياس",actor:"رافد حسن",at:daysFrom(today,-2),note:`دليل / SYN-${x.id}`}]:[],
+      log: history!=null?[{action:"أُغلق بدليل قياس",actor:"رافد حسن",at:daysFrom(today,-2),note:`دليل / SYN-${x.id}`}]:x.id==="D-MOS-02"?
+        [{action:raisedCaseEvent,actor:"المدير التجاري",at:opened,note:"راجع فجوة التغطية في الموصل."}]:[],
       measures:history!=null?[{offset:7,actual:history,source:`SYN-${x.id}`,at:daysFrom(today,-2)}]:[],
       ...(history!=null?{assignedAt:daysFrom(today,-10),closedAt:daysFrom(today,-2)}:x.stage==="impact"?{assignedAt:daysFrom(today,-8)}:{}),
     };

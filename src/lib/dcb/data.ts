@@ -1136,27 +1136,7 @@ export const askBank: AskAnswer[] = [
 
 /* ===== الإدارة: الحسابات والصلاحيات ومصادر البيانات والموثوقية ===== */
 
-export const permissionLabels: Record<PermissionKey, string> = {
-  pulse: "نبض الشركة",
-  approvals: "سلة الموافقات",
-  alerts: "الإنذارات المصعّدة",
-  dashboard: "لوحة القيادة",
-  deviations: "الانحرافات",
-  reps: "المندوبون والزيارات",
-  customers: "العملاء",
-  pricing: "الأسعار والعروض",
-  inventory: "المخزون والصلاحية",
-  collection: "التحصيل والائتمان",
-  tasks: "مركز المهام والقرار",
-  ask: "اسأل DCB",
-  weekly: "التقرير الأسبوعي",
-  reliability: "موثوقية البيانات",
-  group: "العميل الموحد — الأقسام",
-  core: "مختبر العقل",
-  rules_admin: "قواعد الانحرافات",
-  users_admin: "إدارة المستخدمين",
-  sources_admin: "مصادر البيانات والتحميل",
-};
+export {permissionLabels} from "@/lib/access/seed";
 
 /** الحزمة الجاهزة لكل دور — تُمنح آلياً عند إنشاء الحساب */
 export const permissionPresets: Record<Role, PermissionKey[]> = {

@@ -1,0 +1,11 @@
+{
+	admin off
+	auto_https disable_redirects
+}
+import Caddyfile.common
+
+https://{$SEZAR_SITE_ADDRESS} {
+	bind 127.0.0.1 ::1
+	tls internal
+	import sezar_https
+}

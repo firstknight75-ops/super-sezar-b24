@@ -1,3 +1,4 @@
+import {createOfferProposal} from "@/lib/cycle/offer-proposal";
 import {actionPermission,effectiveCycleRole} from "@/lib/access/cycle-commands";
 import { AccessError, executionAccount, findSalesAccount, bodyOf, failed, requirePrincipal, respond } from "@/lib/access/server";
 import { allowed, assignedSales, caseReadKeys, mayReadCase } from "@/lib/access/policy";
@@ -38,6 +39,11 @@ export function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const data = await bodyOf(request);
+    if(data.action==="offer-propose"){
+      const actor=requirePrincipal(request,"pricing");
+      createOfferProposal(actor,data);
+      return respond(visible(actor,readState()));
+    }
     const key = actionPermission(data.action);
     const user = requirePrincipal(request, key);
     if (key !== "reps") {
@@ -92,6 +98,8 @@ export async function POST(request: Request) {
         if(account)data.ownerId=account.id;
       }
     }
+    if(data.action==="change"&&user.role==="commercial"&&readState().cases.find(item=>item.id===data.id)?.topic==="offer")
+      throw new AccessError(403,"ارفع بديل العرض كمقترح جديد ليبقى سجل المراجعة واضحًا.");
     if(data.action==="finance-review"&&user.role!=="finance")throw new AccessError(403,"المراجعة من اختصاص المالية.");
     const role = effectiveCycleRole(user,key,data);
     if (!role) throw new AccessError(403, "هذا الإجراء خارج مسؤوليات دور الحساب.");

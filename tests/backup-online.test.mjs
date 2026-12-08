@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -62,13 +62,13 @@ test("a scheduled online backup restores both databases and an approved case wit
     await run("verify", snapshot, undefined, env);
     await run("restore", snapshot, restored, env);
     // The test fixture logs in with the first-boot credentials of the source pair.
-    await copyFile(join(folder, "accounts.sqlite.initial-logins.json"), join(restored, "accounts.sqlite.initial-logins.json"));
+    await writeFile(join(restored,"accounts.sqlite.initial-logins.json"),JSON.stringify(server.seeds));
 
     // The restored pair serves a fresh session and opens the approved case with
     // the proof that was written before the snapshot.
     await server.close();
     server = await startTestServer(restored, join(restored, "decision-cycle.sqlite"), false,
-      { SEZAR_COMMERCIAL: "1", SEZAR_MEASURE_WINDOWS: '{"cash":[1]}' });
+      { SEZAR_COMMERCIAL: "1", SEZAR_MFA_KEY:server.mfaKey,testMfa:server.mfa,SEZAR_MEASURE_WINDOWS: '{"cash":[1]}' });
     const restoredGm = await login(server, "ceasar"), restoredAdmin = await login(server, "marwa.admin");
     assert.ok(restoredGm);
     const state = await (await fetch(server.base + "/api/cycle", { headers: { Cookie: restoredGm } })).json();

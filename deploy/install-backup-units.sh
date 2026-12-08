@@ -28,7 +28,7 @@ fail() { echo "$0: $*" >&2; exit 1; }
 . "$config"
 
 for name in SEZAR_BACKUP_USER SEZAR_BACKUP_GROUP SEZAR_BACKUP_APP_DIR \
-  SEZAR_BACKUP_DATA_DIR SEZAR_BACKUP_DIR SEZAR_BACKUP_NODE; do
+  SEZAR_BACKUP_DATA_DIR SEZAR_BACKUP_DIR SEZAR_BACKUP_NODE SEZAR_BACKUP_STAGE_DIR SEZAR_BACKUP_RECIPIENT; do
   eval "value=\${$name:-}"
   [ -n "$value" ] || fail "$name is empty in $config"
   case $value in
@@ -37,7 +37,7 @@ for name in SEZAR_BACKUP_USER SEZAR_BACKUP_GROUP SEZAR_BACKUP_APP_DIR \
   esac
 done
 
-for name in SEZAR_BACKUP_APP_DIR SEZAR_BACKUP_DATA_DIR SEZAR_BACKUP_DIR SEZAR_BACKUP_NODE; do
+for name in SEZAR_BACKUP_APP_DIR SEZAR_BACKUP_DATA_DIR SEZAR_BACKUP_DIR SEZAR_BACKUP_NODE SEZAR_BACKUP_STAGE_DIR; do
   eval "value=\$$name"
   case $value in
     /*) ;;
@@ -45,6 +45,9 @@ for name in SEZAR_BACKUP_APP_DIR SEZAR_BACKUP_DATA_DIR SEZAR_BACKUP_DIR SEZAR_BA
   esac
 done
 
+if ! printf '%s\n' "$SEZAR_BACKUP_RECIPIENT" | grep -Eq '^([A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})$'; then
+  fail "SEZAR_BACKUP_RECIPIENT must be a verified OpenPGP fingerprint"
+fi
 mkdir -p "$target"
 
 sed \
@@ -54,6 +57,8 @@ sed \
   -e "s|@DATA_DIR@|$SEZAR_BACKUP_DATA_DIR|g" \
   -e "s|@BACKUP_DIR@|$SEZAR_BACKUP_DIR|g" \
   -e "s|@NODE@|$SEZAR_BACKUP_NODE|g" \
+  -e "s|@STAGE@|$SEZAR_BACKUP_STAGE_DIR|g" \
+  -e "s|@RECIPIENT@|$SEZAR_BACKUP_RECIPIENT|g" \
   "$template" >"$target/sezar-backup.service.tmp" ||
   fail "could not render $template"
 
@@ -71,5 +76,5 @@ if [ -n "${DESTDIR:-}" ]; then
   echo "Staged under $DESTDIR; nothing was installed into /etc/systemd/system."
 else
   echo "Next: systemctl daemon-reload && systemctl enable --now sezar-backup.timer"
-  echo "Then: systemctl start sezar-backup.service and check the newest folder under $SEZAR_BACKUP_DIR"
+  echo "Then: systemctl start sezar-backup.service and check the newest encrypted archive under $SEZAR_BACKUP_DIR"
 fi

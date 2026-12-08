@@ -209,7 +209,6 @@ export function RaidScreen({runId,runVariant,runNode,runAmount}:{runId?:string;r
     </Panel>
     <Panel title="سجل تدقيق الحوكمة">
       <ul>{data.log.map(entry=><li key={String(entry.seq)}><time>{String(entry.at)}</time> · {String(entry.action)} · {String(entry.actor)}
-        <details><summary>التفاصيل</summary><pre className="overflow-x-auto" dir="ltr">{String(entry.payload)}</pre></details>
       </li>)}</ul>
     </Panel>
   </>;

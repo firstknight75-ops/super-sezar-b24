@@ -80,7 +80,7 @@ function Heatmap({portfolio,results}:{portfolio:StrategicPortfolio;results:Resul
       <option value="department">القسم</option><option value="market">السوق</option>
     </select></label>
     <p>يشير اللون الأغمق إلى مخصصات أكبر في عموده. يُحتسب كل عمل مرة واحدة تحت نتيجته الرئيسية.</p>
-    <div className="overflow-x-auto"><table className="sezar-table"><thead><tr>
+    <div className="sezar-scroll-table" tabIndex={0} role="region" aria-label="البدائل وتخصيص الموارد"><table className="sezar-table"><thead><tr>
       {["النتيجة الرئيسية",dimension==="department"?"القسم":"السوق","الميزانية المخصصة","ساعات العمل","عدد الأعمال"].map(text=><th scope="col" key={text}>{text}</th>)}
     </tr></thead><tbody>{results.flatMap(result=>{
       const entries=rows.filter(row=>row.resultId===result.id);

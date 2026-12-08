@@ -385,9 +385,18 @@ export type PermissionKey =
   | "core"
   | "rules_admin"
   | "users_admin"
+  | "accounts_create"
+  | "accounts_status"
+  | "accounts_password"
+  | "accounts_delete"
+  | "accounts_permissions"
+  | "accounts_visibility"
   | "sources_admin";
 
 export interface AppUser {
+  hiddenPages?:string[];
+  preferences?:{language:import("@/lib/access/preferences").Language;reduceMotion:boolean};
+  licenseFeatures?:string[];
   cities?:string[];
   id: string;
   name: string;

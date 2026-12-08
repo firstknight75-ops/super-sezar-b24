@@ -39,8 +39,7 @@ test("a stock case closes with measured evidence and survives a restart",async()
       {id,action,version:(await record(id)).version,request:randomUUID(),...data},status);
 
     const health=await call("health");
-    assert.equal(health.ready,true);
-    assert.equal(health.mode,"live");
+    assert.deepEqual(health,{ok:true});
 
     const today=(await state()).today;
     const date=offset=>new Date(Date.parse(today)+offset*86400000).toISOString().slice(0,10);
@@ -96,7 +95,7 @@ test("a stock case closes with measured evidence and survives a restart",async()
     }
 
     await server.close();
-    server=await startTestServer(folder,cycle,false,settings);
+    server=await startTestServer(folder,cycle,false,{...settings,SEZAR_MFA_KEY:server.mfaKey,testMfa:server.mfa,testSeeds:server.seeds});
     const restartedGm=await login(server,"ceasar");
     const restarted=await (await fetch(server.base+"/api/cycle",{headers:{Cookie:restartedGm}})).json();
     const reopened=restarted.cases.find(item=>item.id===caseId);

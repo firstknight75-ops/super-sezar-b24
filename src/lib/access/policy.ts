@@ -1,9 +1,10 @@
+import {accountOperations} from "./seed";
 import type { AppUser, PermissionKey, Role } from "@/lib/dcb/types";
 import type { Case } from "@/lib/cycle/domain";
 
 export const ownersOnly: PermissionKey[] = ["pulse"];
 export function isGrantable(role: Role, key: PermissionKey) {
-  if (key === "users_admin" || key === "sources_admin") return role === "admin";
+  if (key === "users_admin" || key === "sources_admin" || key.startsWith("accounts_")) return role === "admin";
   if(key==="rules_admin")return role==="gm"||role==="admin";
   return !ownersOnly.includes(key) || role === "gm";
 }
@@ -33,15 +34,31 @@ export function mayReadCase(user: AppUser, record: Case) {
   });
 }
 
-export function canManage(actor: AppUser, target: AppUser) {
-  return allowed(actor, "users_admin") && target.role !== "gm" && target.role !== "admin";
+export const mayOpenAccountManagement = (actor:AppUser) =>
+  (actor.active && actor.role==="gm") || allowed(actor,"users_admin");
+
+export function canCreateAccount(actor:AppUser){
+  return actor.active&&(actor.role==="gm"||mayAdministerAccounts(actor,"create"));
 }
-// Permissions (and the city scope that narrows them) are the app manager's to
-// set for every account, the owner's included. Their own account is the one
-// exception: widening it must never be a single account's own decision.
-export function canGrantPermissions(actor: AppUser, target: AppUser) {
-  return allowed(actor, "users_admin") && actor.id !== target.id;
+
+function mayAdministerAccounts(actor:AppUser,action:keyof typeof accountOperations){
+  return allowed(actor,"users_admin")&&allowed(actor,accountOperations[action]);
 }
+
+export function canManage(actor:AppUser,target:AppUser,action:"active"|"password"|"remove"){
+  if(actor.active&&actor.role==="gm")return target.role==="admin"&&action!=="remove";
+  return target.role!=="gm"&&target.role!=="admin"&&mayAdministerAccounts(actor,action);
+}
+
+export function canGrantPermissions(actor:AppUser,target:AppUser){
+  if(actor.active&&actor.role==="gm")return target.role==="admin";
+  return actor.id!==target.id&&target.role!=="admin"&&mayAdministerAccounts(actor,"permission");
+}
+
+export function canManagePageVisibility(actor:AppUser){
+  return actor.active&&(actor.role==="gm"||mayAdministerAccounts(actor,"visibility"));
+}
+
 // Only the owner holds the company pulse, and it is the door to strategy. The
 // owner has no users_admin, so a revoked pulse could not be restored by them.
 export const mayRevoke = (target: AppUser, key: PermissionKey) =>
@@ -53,6 +70,8 @@ export const mayScopeCities = (target: AppUser, cities: string[]) =>
 
 // Strategy is company-wide. City-scoped users keep access to their regional KPI view.
 export const mayReadStrategy=(user:AppUser)=>!user.cities?.length&&(allowed(user,"pulse")||allowed(user,"dashboard"));
+export const mayReadPortfolio=(user:AppUser)=>["gm","commercial","finance"].includes(user.role)&&mayReadStrategy(user);
+export const mayReceivePortfolioTasks=(user:AppUser)=>user.active&&user.role!=="admin"&&!user.cities?.length;
 export const mayEditStrategy=(user:AppUser)=>mayReadStrategy(user)&&user.role==="gm";
 
 export const mayEditPortfolio=(user:AppUser)=>mayEditStrategy(user)||

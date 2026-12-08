@@ -123,3 +123,64 @@ test("account changes persist, isolate each identity and restrict active session
     await rm(dir,{recursive:true,force:true});
   }
 });
+
+test("the first company owner can provision and recover an app manager before licensing any service group",async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"sezar-company-manager-"));
+  const {licenseFixture}=await import("./license-fixture.mjs");
+  const license=await licenseFixture(dir,{enable:[]});
+  const server=await startTestServer(dir,undefined,false,{
+    ...license.env,SEZAR_COMMERCIAL:"1",SEZAR_BOOTSTRAP:"0",SEZAR_BOOTSTRAP_LOCAL_OWNER:"1",SEZAR_HOST:"127.0.0.1",
+  });
+  try{
+    assert.deepEqual(server.seeds.map(x=>x.role),["gm"]);
+    const owner=await login(server,"ceasar");
+    const send=(cookie,data)=>fetch(server.base+"/api/access/users",{
+      method:data?"POST":"GET",headers:{Cookie:cookie,...(data?{"Content-Type":"application/json"}:{})},
+      body:data?JSON.stringify(data):undefined,
+    });
+    assert.equal((await fetch(server.base+"/settings",{headers:{Cookie:owner}})).status,200);
+    assert.deepEqual((await (await send(owner)).json()).users,[]);
+    const password="Example-test-password";
+    const create={action:"create",name:"Test manager",username:"test.manager",role:"admin",password};
+    assert.equal((await send(owner,{...create,role:"finance"})).status,403);
+    const added=await send(owner,create);
+    assert.equal(added.status,200);
+    const [admin]=(await added.json()).users;
+    assert.equal(admin.role,"admin");
+    assert.deepEqual(admin.permissions,["users_admin","accounts_create"]);
+    const manager=await login(server,create.username,password);
+    assert.equal((await send(manager,{...create,username:"other.manager"})).status,403);
+    const employee={...create,role:"finance",username:"test.finance"};
+    assert.equal((await send(manager,employee)).status,200);
+    const users=(await (await send(manager)).json()).users;
+    const target=users.find(x=>x.username===employee.username);
+    assert.deepEqual(target.permissions,["dashboard","tasks"]);
+    const status={action:"active",id:target.id,active:false};
+    const grant=(key,granted)=>send(owner,{action:"permission",id:admin.id,key,granted});
+    assert.equal((await send(manager,status)).status,403);
+    assert.equal((await grant("accounts_status",true)).status,200);
+    assert.equal((await send(manager,status)).status,200);
+    assert.equal((await send(manager,{...status,active:true})).status,200);
+    assert.equal((await grant("accounts_status",false)).status,200);
+    assert.equal((await send(manager,status)).status,403);
+    assert.equal((await send(manager,{action:"permission",id:admin.id,key:"accounts_status",granted:true})).status,403);
+    assert.equal((await grant("accounts_create",false)).status,200);
+    assert.equal((await send(manager,{...employee,username:"blocked.finance"})).status,403);
+    assert.equal((await grant("accounts_create",true)).status,200);
+    assert.equal((await send(owner,status)).status,403);
+    assert.equal((await send(await login(server,employee.username,password))).status,403);
+    assert.equal((await send(owner,{action:"active",id:admin.id,active:false})).status,200);
+    assert.equal((await send(manager)).status,401);
+    assert.equal((await send(owner,{action:"password",id:admin.id,password:password+"-reset"})).status,200);
+    assert.equal((await send(owner,{action:"active",id:admin.id,active:true})).status,200);
+    const renewed=await login(server,create.username,password+"-reset");
+    assert.equal((await send(renewed)).status,200);
+    const db=new DatabaseSync(join(dir,"accounts.sqlite"));
+    db.prepare("DELETE FROM account_permissions WHERE account=? AND permission='users_admin'").run(admin.id);
+    db.close();
+    assert.equal((await send(renewed)).status,403);
+    assert.equal((await send(owner,{action:"permission",id:admin.id,key:"users_admin",granted:true})).status,200);
+    assert.equal((await send(renewed)).status,200);
+    assert.equal((await (await send(owner)).json()).users.length,1);
+  }finally{await server.close();await rm(dir,{recursive:true,force:true});}
+});

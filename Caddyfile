@@ -1,3 +1,5 @@
-:81 {
-	reverse_proxy 127.0.0.1:3000
+import deploy/Caddyfile.common
+
+https://{$SEZAR_SITE_ADDRESS} {
+	import sezar_https
 }

@@ -1,5 +1,8 @@
-import { Desk } from "@/components/cycle/desk";
+import {Desk} from "@/components/cycle/desk";
+import {demoPagesEnabled} from "@/lib/cycle/demo-pages-server";
 
-export default function MyWorkPage() {
-  return <Desk page="me" />;
+export const dynamic="force-dynamic";
+
+export default function MyWorkPage(){
+  return <Desk page="me" demoPages={demoPagesEnabled()}/>;
 }

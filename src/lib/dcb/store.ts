@@ -138,7 +138,7 @@ export const useDcb = create<DcbStore>((set) => ({
   groupActions: {},
   lastSyncAt: null,
   addUser: (name, username, role) => {
-    const id = `U-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+    const id = `U-${crypto.randomUUID().toUpperCase()}`;
     set((s) => ({
       users: [
         ...s.users,

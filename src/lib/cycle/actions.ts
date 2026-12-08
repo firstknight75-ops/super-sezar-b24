@@ -1,3 +1,4 @@
+import {commercialHandoff,raisedCaseEvent} from "./domain";
 import {validDecisionIQD} from "./money";
 import {schedule,finalWindow, daysFrom, measureMet, roles, terminal, type Case, type Role, type State } from "./domain";
 import { findTransition, TransitionRejection, type CaseAction } from "./transitions";
@@ -62,12 +63,19 @@ export function apply(state:State, command:Record<string,unknown>,today:string,a
     const transition=findTransition(action as CaseAction,c.stage);
     if(!transition) reject(caseId,actor,action,c.stage,"wrong-stage",409,"الإجراء غير مسموح في هذه المرحلة.");
     if(!transition.roles(actor,accountId,c)) reject(caseId,actor,action,c.stage,"wrong-role",403,"لا تملك صلاحية هذا الإجراء.");
-    if(action==="request-opinion"){
+    if(action==="raise-case"){
+      need(!commercialHandoff(c),"القضية مرفوعة بالفعل.",409);
+      event(c,actorName,at,raisedCaseEvent,note(command.note,"ملخص الرفع"));
+    }else if(action==="request-opinion"){
       need(c.stage==="proposed","خرجت القضية من مرحلة المراجعة.",409);
       event(c,actorName,at,"طلب رأي المالية",note(command.note,"سؤال المالك"));
     } else if(action==="finance-review"){
       need(c.stage==="proposed","انتهت مراجعة المقترح.",409);
-      event(c,actorName,at,"رأي المالية",note(command.note,"الرأي المالي"));
+      const review=note(command.note,"الرأي المالي");
+      if(c.offer&&command.recommendation!==undefined){
+        need(command.recommendation==="approve"||command.recommendation==="revise","اختر نتيجة المراجعة المالية.");
+        event(c,actorName,at,"رأي المالية",(command.recommendation==="approve"?"موافقة مالية: ":"إعادة للمراجعة: ")+review);
+      }else event(c,actorName,at,"رأي المالية",review);
     } else if(action==="approve"||action==="reject"||action==="change"){
       need(c.stage==="proposed","القضية خرجت من مرحلة المراجعة.",409);
       if(action==="approve") {

@@ -76,14 +76,15 @@ export function aggregate(
   );
   const facts = baseFacts.filter((fact) => inProvince(fact.province));
 
-  const previousFacts = dataset.facts.filter((fact) =>
+  const previousMonth = filters.period === "current" ? 1 : filters.period === "previous" ? 2 : null;
+  const previousFacts = previousMonth === null ? [] : dataset.facts.filter((fact) =>
     allowed(fact.province) &&
     (filters.district === "all" || fact.district === filters.district) &&
     (filters.branch === "all" || fact.branch === filters.branch) &&
     (filters.warehouse === "all" || fact.warehouse === filters.warehouse) &&
     (filters.channel === "all" || filters.channel === "compare" || fact.channel === filters.channel) &&
     (filters.category === "all" || fact.category === filters.category) &&
-    fact.month === 1
+    fact.month === previousMonth
   );
 
   const basePos = dataset.pos.filter((row) =>
@@ -149,7 +150,10 @@ export function aggregate(
     if (repRowsIn.length) {
       totals.activeReps = new Set(repRowsIn.filter((row) => row.active).map((row) => row.id)).size;
       totals.visitsDonePct = shareOf(sumBy(repRowsIn, (row) => row.visitsDone), sumBy(repRowsIn, (row) => row.visitsPlanned));
-      totals.onTimePct = shareOf(sumBy(repRowsIn, (row) => row.deliveredOnTime * row.visitsDone), sumBy(repRowsIn, (row) => row.visitsDone));
+      const completed = sumBy(repRowsIn, (row) => row.visitsDone);
+      totals.onTimePct = completed > 0
+        ? Math.round(sumBy(repRowsIn, (row) => row.deliveredOnTime * row.visitsDone) / completed * 10) / 10
+        : null;
     }
     if (houseRows.length) {
       totals.stockValue = sumBy(houseRows, (row) => row.stockValue);

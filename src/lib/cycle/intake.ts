@@ -84,6 +84,9 @@ export function runIntake(input:Record<string,unknown>,actor:string) {
     }
     const list=template.target==="observation"?[...rows].sort((a,b)=>String(a.row.date).localeCompare(String(b.row.date))):rows;
     const register=d.prepare("INSERT INTO intake_register VALUES(?,?,?,?) ON CONFLICT(dataset,record_key) DO UPDATE SET batch_id=excluded.batch_id,data=excluded.data");
+    const storedBranch=["invoices","expenses","supplierDeliveries"].includes(dataset)
+      ? d.prepare("SELECT json_extract(data,'$.branch') AS branch FROM intake_register WHERE dataset=? AND record_key=?")
+      : undefined;
     const found=new Set<string>();
     for(const {number,row} of list){
       d.exec("SAVEPOINT intake_row");
@@ -92,6 +95,9 @@ export function runIntake(input:Record<string,unknown>,actor:string) {
         if(found.has(key))throw new CycleError(422,"المفتاح مكرر داخل الملف.");
         found.add(key);
         validateCommercialReferences(dataset,row,today);
+        const existing=storedBranch?.get(dataset,key);
+        if(existing&&existing.branch!==row.branch)
+          throw new CycleError(422,"رقم المستند والسطر مسجّلان لفرع آخر. استخدم مرجعاً فريداً من المصدر قبل الاستيراد.");
         if(dataset==="supplierDeliveries"&&(Number(row.ordered)<=0||Number(row.delivered)<0||
           Number(row.rejected)<0||Number(row.rejected)>Number(row.delivered)||String(row.received)>today))
           throw new CycleError(422,"راجع كميات أمر التوريد والمستلم والمرفوض وتاريخ الاستلام.");

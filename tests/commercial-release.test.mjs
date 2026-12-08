@@ -30,10 +30,7 @@ test("commercial mode verifies fiscal data, closes a case, links funded impact a
       return value;
     }
     const health=await call("health");
-    assert.equal(health.ready,true);
-    assert.equal(health.database,true);
-    assert.equal(health.administrator,true);
-    assert.equal(health.mode,"live");
+    assert.deepEqual(health,{ok:true});
     const today=(await call("cycle",gm)).today;
     const date=offset=>new Date(Date.parse(today)+offset*86400000).toISOString().slice(0,10);
     async function intake(dataset,rows,expected=true){
@@ -179,7 +176,7 @@ test("commercial mode verifies fiscal data, closes a case, links funded impact a
     await exec(process.execPath,[script,"verify",backup]);
     await exec(process.execPath,[script,"restore",backup,restored]);
     server=await startTestServer(folder,join(restored,"decision-cycle.sqlite"),false,{
-      ...settings,SEZAR_ACCOUNTS_DB:join(restored,"accounts.sqlite"),
+      ...settings,SEZAR_ACCOUNTS_DB:join(restored,"accounts.sqlite"),SEZAR_MFA_KEY:server.mfaKey,testMfa:server.mfa,testSeeds:server.seeds,
     });
     const restoredGm=await login(server,"ceasar");
     assert.equal((await call("strategy",restoredGm)).caseImpact[0].caseId,caseId);

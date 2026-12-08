@@ -29,15 +29,27 @@ test("monthly sales and budget baselines match actuals by period, branch and pro
     await save("invoices",[
       {...identity,document:"I1",line:"1",date:"2025-01-15",customer:"C1",quantity:90,revenue:900},
       {...identity,document:"R1",line:"1",date:"2025-01-16",customer:"C1",quantity:-10,revenue:-100},
+      {...identity,document:"R2",line:"1",date:"2025-01-17",customer:"C1",quantity:2,revenue:-20},
       {...identity,document:"I2",line:"1",date:"2025-02-16",customer:"C1",quantity:9,revenue:90}
     ]);
+    const collision=await intake("invoices",[
+      {...identity,branch:"BGD",document:"I1",line:"1",date:"2025-01-15",customer:"C1",quantity:5,revenue:50},
+    ]);
+    assert.equal(collision.ready,false);
+    assert.match(collision.errors[0].message,/فرع آخر/);
     await save("expenses",[{...identity,document:"E1",line:"1",date:"2025-01-20",expense:600}]);
     const address=server.base+"/api/plan-kpis?month=2025-01";
     assert.equal((await fetch(address)).status,401);
     const response=await fetch(address,{headers:{Cookie:gm}});
     assert.equal(response.status,200);
-    const {rows}=await response.json();
+    const {rows,months,reconciliation}=await response.json();
+    assert.ok(months.includes("2025-02"),"month with invoices and no plan is selectable");
+    assert.equal(reconciliation.returnLines,2);
+    assert.equal(reconciliation.returnUnits,10);
+    assert.equal(reconciliation.returnRevenue,120);
+    assert.equal(rows[0].returnedUnits,reconciliation.returnUnits);
+    assert.equal(rows[0].returns,reconciliation.returnRevenue);
     assert.deepEqual(rows.map(r=>[r.product,r.units,r.targetUnits,r.revenue,r.targetRevenue,r.expense,r.budgetExpense]),
-      [["J1",80,100,800,1000,600,800],["J2",null,50,null,500,null,null]]);
+      [["J1",82,100,780,1000,600,800],["J2",null,50,null,500,null,null]]);
   }finally{await server.close();await rm(dir,{recursive:true,force:true});}
 });

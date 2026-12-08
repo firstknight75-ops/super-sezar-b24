@@ -18,22 +18,47 @@ export const permissionLabels: Record<PermissionKey, string> = {
   inventory: "المخزون والصلاحية",
   collection: "التحصيل والائتمان",
   tasks: "مركز المهام والقرار",
-  ask: "اسأل DCB",
+  ask: "اسألني",
   weekly: "التقرير الأسبوعي",
   reliability: "موثوقية البيانات",
   group: "العميل الموحد — الأقسام",
   core: "مختبر العقل",
   rules_admin: "قواعد الانحرافات",
-  users_admin: "إدارة المستخدمين",
+  users_admin: "فتح إدارة الحسابات",
+  accounts_create: "إنشاء حسابات الفريق",
+  accounts_status: "تفعيل وتعطيل حسابات الفريق",
+  accounts_password: "إعادة تعيين كلمات مرور الفريق",
+  accounts_delete: "حذف حسابات الفريق",
+  accounts_permissions: "تعديل صلاحيات الفريق ونطاق المدن",
+  accounts_visibility: "إدارة ظهور الصفحات للحسابات",
   sources_admin: "مصادر البيانات والتحميل",
 };
+
+export const accountOperations={
+  create:"accounts_create",active:"accounts_status",password:"accounts_password",
+  remove:"accounts_delete",permission:"accounts_permissions",visibility:"accounts_visibility",
+} as const;
+
+export const initialPermissions:Record<Exclude<Role,"gm">,PermissionKey[]>={
+  admin:["users_admin","accounts_create"],
+  commercial:["dashboard","tasks"],
+  finance:["dashboard","tasks"],
+  sales:["tasks"],
+};
+
+export const permissionGroups:{title:string;keys:PermissionKey[]}[]=[
+  {title:"الحسابات والصلاحيات",keys:["users_admin",...Object.values(accountOperations)]},
+  {title:"القيادة والقرارات",keys:["pulse","dashboard","approvals","alerts","deviations","tasks","core"]},
+  {title:"المبيعات والتوزيع والمالية",keys:["customers","reps","pricing","inventory","collection","group"]},
+  {title:"التقارير والبيانات",keys:["ask","weekly","reliability","sources_admin","rules_admin"]},
+];
 
 export const permissionPresets: Record<Role, PermissionKey[]> = {
   sales: ["tasks", "deviations", "ask", "weekly"],
   gm: ["core", "pulse", "approvals", "alerts", "deviations", "pricing", "collection", "tasks", "ask", "weekly", "reliability", "group", "rules_admin"],
   commercial: ["core", "approvals", "alerts", "dashboard", "deviations", "reps", "customers", "pricing", "inventory", "collection", "tasks", "ask", "weekly", "reliability", "group"],
   finance: ["core", "approvals", "alerts", "dashboard", "deviations", "customers", "pricing", "inventory", "collection", "tasks", "ask", "weekly", "reliability", "group"],
-  admin: ["core", "users_admin", "sources_admin", "rules_admin", "reliability"],
+  admin: ["core", "users_admin", "sources_admin", "rules_admin", "reliability", ...Object.values(accountOperations)],
 };
 
 export const roleLabels: Record<Role, string> = {

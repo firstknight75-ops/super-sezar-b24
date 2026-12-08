@@ -16,7 +16,7 @@ import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
 const [command, ...rest] = process.argv.slice(2);
-const flags = {};
+const flags = Object.create(null);
 for (let index = 0; index < rest.length; index++) {
   const key = rest[index];
   if (!key?.startsWith("--")) throw new Error("Usage: --name value pairs.");
@@ -58,7 +58,7 @@ function baseUrl() {
 }
 async function json(path, cookie, init = {}) {
   const response = await fetch(baseUrl() + path, {
-    ...init, headers: { Cookie: cookie, Accept: "application/json", ...(init.headers ?? {}) },
+    ...init, signal: AbortSignal.timeout(30000), headers: { Cookie: cookie, Accept: "application/json", ...(init.headers ?? {}) },
   });
   const body = await response.json().catch(() => null);
   return { status: response.status, body };
@@ -68,15 +68,17 @@ function readPath(value, path) {
 }
 
 if (command === "health") {
-  const cookie = await cookieHeader();
-  const { status, body } = await json("/api/health", cookie);
-  if (status !== 200 || !body) fail("health endpoint did not answer 200");
-  for (const field of ["ready", "database", "administrator"]) if (body[field] !== true) fail(`${field} is not ready`);
-  pass(`health ready · mode=${body.mode}`);
+  const {status,body}=await json("/api/health","");
+  if(status!==200||body?.ok!==true)fail("health endpoint is unavailable");
+  const cookie=await cookieHeader();
+  const cycle=await json("/api/cycle",cookie);
+  if(cycle.status!==200||cycle.body?.mode!=="live")fail("health acceptance requires live mode and an account with cycle read access");
+  pass("health ready · mode=live");
 } else if (command === "load") {
   const cookie = await cookieHeader();
   const total = Number(flags.requests ?? 200), concurrency = Number(flags.concurrency ?? 10);
   const maxP95 = Number(flags["max-p95"] ?? 800);
+  if (!Number.isFinite(maxP95) || maxP95 <= 0) usage("--max-p95 must be a positive number.");
   if (!Number.isInteger(total) || total < 1 || !Number.isInteger(concurrency) || concurrency < 1) fail("review --requests and --concurrency");
   const mix = flags.mix === true;
   const importCookie = mix ? await importCookieHeader() : cookie;
@@ -120,7 +122,7 @@ if (command === "health") {
           : operation === "decision" ? { method: "POST", headers: { Cookie: cookie, "Content-Type": "application/json" }, body: JSON.stringify(decisionInput) }
             : { method: "POST", headers: { Cookie: importCookie, "Content-Type": "application/json" }, body: JSON.stringify(importRun(index)) };
         const path = operation === "cycle" ? "/api/cycle" : operation === "decision" ? "/api/decision-core" : "/api/import-runs";
-        const response = await fetch(baseUrl() + path, init);
+        const response = await fetch(baseUrl() + path, { ...init, signal: AbortSignal.timeout(30000) });
         await response.arrayBuffer();
         const status = String(response.status);
         statuses[operation][status] = (statuses[operation][status] ?? 0) + 1;
@@ -159,9 +161,29 @@ if (command === "health") {
   const expected = JSON.parse(await readFile(flags.expected, "utf8"));
   const { status, body } = await json("/api/plan-kpis?month=" + month, cookie);
   if (status !== 200 || !body) fail(`plan-kpis did not answer 200 (${status})`);
+  if (body.month !== month || !Array.isArray(body.rows)) fail("plan-kpis returned an unexpected period or shape");
+  const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
+  if (!isRecord(expected)) usage("The finance export must be a JSON object.");
   const mismatches = [];
   const fields = expected.fields ?? (expected.rows === undefined && expected.missing === undefined ? expected : undefined);
-  for (const [path, value] of Object.entries(fields ?? {})) {
+  if (fields !== undefined && !isRecord(fields)) usage("Finance fields must be a JSON object.");
+  if (expected.rows !== undefined && !Array.isArray(expected.rows)) usage("Finance rows must be an array.");
+  const numericFields = ["revenue", "returns", "returnedUnits", "expense", "units", "targetUnits", "targetRevenue", "budgetExpense"];
+  const cellValue = value => value === null || Number.isFinite(value);
+  const validIdentity = row => isRecord(row) && typeof row.branch === "string" && row.branch.trim() &&
+    typeof row.product === "string" && row.product.trim();
+  const identity = row => JSON.stringify([row.branch, row.product]);
+  const rows = expected.rows ?? [];
+  if (rows.some(row => !validIdentity(row) || !numericFields.some(field => Object.hasOwn(row, field)) ||
+      numericFields.some(field => Object.hasOwn(row, field) && !cellValue(row[field]))) ||
+      new Set(rows.map(identity)).size !== rows.length) usage("Review the finance rows, their identities and numeric values.");
+  if (expected.missing !== undefined && (!isRecord(expected.missing) ||
+      (expected.missing.count !== undefined && (!Number.isInteger(expected.missing.count) || expected.missing.count < 0)) ||
+      (expected.missing.rows !== undefined && (!Array.isArray(expected.missing.rows) || expected.missing.rows.some(row => !validIdentity(row))))))
+    usage("Review missing.count and missing.rows.");
+  const entries = Object.entries(fields ?? {});
+  if (!entries.length && !rows.length) usage("The finance export must include at least one KPI field or a branch/product row to compare.");
+  for (const [path, value] of entries) {
     const actual = readPath(body, path);
     if (JSON.stringify(actual) !== JSON.stringify(value)) mismatches.push(`${path}: expected ${JSON.stringify(value)} got ${JSON.stringify(actual)}`);
   }
@@ -170,12 +192,12 @@ if (command === "health") {
   // source export is known to be missing.
   let comparedRows = 0;
   if (Array.isArray(expected.rows)) {
-    const actualRows = new Map((body.rows ?? []).map(row => [`${row.branch}\u0000${row.product}`, row]));
+    const actualRows = new Map(body.rows.map(row => [identity(row), row]));
     for (const row of expected.rows) {
-      const key = `${row.branch}\u0000${row.product}`;
+      const key = identity(row);
       const actual = actualRows.get(key);
       if (!actual) { mismatches.push(`row ${row.branch}/${row.product} is missing from plan-kpis`); continue; }
-      for (const field of ["revenue", "returns", "returnedUnits", "expense", "units", "targetUnits", "targetRevenue", "budgetExpense"]) {
+      for (const field of numericFields) {
         if (row[field] === undefined) continue;
         if (JSON.stringify(actual[field]) !== JSON.stringify(row[field]))
           mismatches.push(`${row.branch}/${row.product}.${field}: expected ${JSON.stringify(row[field])} got ${JSON.stringify(actual[field])}`);
@@ -186,14 +208,13 @@ if (command === "health") {
   if (expected.missing?.count !== undefined && body.reconciliation?.incomplete !== expected.missing.count)
     mismatches.push(`reconciliation.incomplete: expected ${expected.missing.count} got ${body.reconciliation?.incomplete}`);
   if (Array.isArray(expected.missing?.rows)) {
-    const actual = (body.reconciliation?.incompleteRows ?? []).map(row => `${row.branch}/${row.product}`).sort();
-    const wanted = expected.missing.rows.map(row => `${row.branch}/${row.product}`).sort();
+    const actual = (body.reconciliation?.incompleteRows ?? []).map(identity).sort();
+    const wanted = expected.missing.rows.map(identity).sort();
     if (JSON.stringify(actual) !== JSON.stringify(wanted))
       mismatches.push(`incomplete rows: expected ${JSON.stringify(wanted)} got ${JSON.stringify(actual)}`);
   }
   if (mismatches.length) fail("fiscal month mismatch\n" + mismatches.join("\n"));
-  const fieldCount = Object.keys(fields ?? {}).length;
-  pass(`fiscal month ${month} matches the signed finance export (${fieldCount} fields, ${comparedRows} branch/class rows)`);
+  pass(`fiscal month ${month} matches the supplied finance export (${entries.length} fields, ${comparedRows} branch/product rows)`);
 } else if (command === "journey") {
   const cookie = await cookieHeader();
   if (!flags.manifest) usage("--manifest is required.");

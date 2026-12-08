@@ -6,7 +6,7 @@ type Row={branch:string;product:string;targetUnits:number|null;targetRevenue:num
   budgetExpense:number|null;units:number|null;revenue:number|null;expense:number|null;
   targetSource:string|null;budgetSource:string|null};
 type Results={month:string;months:string[];today:string;rows:Row[];suppliers:{code:string;lines:number;onTimeInFull:number;received:number;rejected:number}[];reconciliation:{
-  invoiceLines:number;expenseLines:number;sourceUnits:number;sourceRevenue:number;sourceExpense:number;incomplete:number;
+  invoiceLines:number;expenseLines:number;returnLines:number;returnUnits:number;returnRevenue:number;sourceUnits:number;sourceRevenue:number;sourceExpense:number;incomplete:number;
 }};
 const number=new Intl.NumberFormat("ar-IQ",{maximumFractionDigits:2});
 function show(n:number|null){return n===null?"—":number.format(n);}
@@ -20,13 +20,14 @@ function metric(actual:number|null,plan:number|null){
 export function PlanKpis(){
   const [month,setMonth]=useState(""),[data,setData]=useState<Results|null>(null),[error,setError]=useState("");
   const [filter,setFilter]=useState("");
+  const ready=data!==null&&(!month||data.month===month);
   const rows=data?.rows.filter(row=>[row.branch,row.product].some(value=>value.toLowerCase().includes(filter.trim().toLowerCase())))??[];
   useEffect(()=>{
     const controller=new AbortController();
     fetch("/api/plan-kpis"+(month?"?month="+month:""),{signal:controller.signal}).then(async response=>{
       const body=await response.json();
       if(!response.ok)throw Error(body.error);
-      setData(body);
+      if(!controller.signal.aborted)setData(body);
     }).catch(e=>{if(!controller.signal.aborted)setError(e.message);});
     return ()=>controller.abort();
   },[month]);
@@ -36,9 +37,10 @@ export function PlanKpis(){
       onChange={e=>{setError("");setMonth(e.target.value);}}>
       {data.months.map(m=><option key={m}>{m}</option>)}
     </select></label><label>الفرع أو الصنف<input value={filter} onChange={event=>setFilter(event.target.value)} placeholder="ابحث بالرمز"/></label></div>
-    <p>الفعلي حتى {data.month===data.today.slice(0,7)?data.today:"آخر رصد ضمن الشهر"} مقابل هدف وميزانية الشهر بالكامل. الشرطة تعني غياب البيانات أو تعذّر قسمة النسبة.</p>
+    {ready?<><p>الفعلي حتى {data.month===data.today.slice(0,7)?data.today:"آخر رصد ضمن الشهر"} مقابل هدف وميزانية الشهر بالكامل. الشرطة تعني غياب البيانات أو تعذّر قسمة النسبة.</p>
     <details className="cc-details"><summary>مطابقة المصادر للشهر</summary>
       <p>الفواتير والمرتجعات · {show(data.reconciliation.invoiceLines)} بند · {show(data.reconciliation.sourceUnits)} وحدة · {show(data.reconciliation.sourceRevenue)} د.ع</p>
+      <p>المرتجعات · {show(data.reconciliation.returnLines)} بند · {show(data.reconciliation.returnUnits)} وحدة · {show(data.reconciliation.returnRevenue)} د.ع</p>
       <p>المصروفات · {show(data.reconciliation.expenseLines)} بند · {show(data.reconciliation.sourceExpense)} د.ع</p>
       <p>صفوف فرع وصنف ينقصها هدف أو ميزانية أو قراءة فعلية · {show(data.reconciliation.incomplete)}</p>
     </details>
@@ -47,7 +49,7 @@ export function PlanKpis(){
       <ul>{data.suppliers.map(item=><li key={item.code}>{item.code} · في الموعد وبالكامل {show(item.onTimeInFull/item.lines*100)}٪
         {" "}من {show(item.lines)} بند · الوحدات المرفوضة {show(item.rejected)} من {show(item.received)}</li>)}</ul>
     </details>}
-    {rows.length?<div className="overflow-x-auto"><table className="sezar-table">
+    {rows.length?<div className="sezar-scroll-table" tabIndex={0} role="region" aria-label="تفاصيل المؤشرات والخطة"><table className="sezar-table">
       <thead><tr><th>الفرع والصنف</th><th>كمية المبيعات</th><th>صافي المبيعات (د.ع)</th><th>المصروف (د.ع)</th><th>مراجع الخطة</th></tr></thead>
       <tbody>{rows.map(r=><tr key={JSON.stringify([r.branch,r.product])} className="border-b">
         <th className="p-2">{r.branch} · {r.product}</th>
@@ -56,6 +58,6 @@ export function PlanKpis(){
         <td className="p-2">{metric(r.expense,r.budgetExpense)}</td>
         <td className="p-2">الهدف {r.targetSource??"—"}<br/>الميزانية {r.budgetSource??"—"}</td>
       </tr>)}</tbody>
-    </table></div>:<p>{data.rows.length?"لا توجد نتائج تطابق البحث.":"لا توجد أهداف أو ميزانيات أو حركات فعلية متاحة لهذا الشهر."}</p>}</>:!error&&<p>جارٍ تحميل مؤشرات القياس…</p>}
+    </table></div>:<p>{data.rows.length?"لا توجد نتائج تطابق البحث.":"لا توجد أهداف أو ميزانيات أو حركات فعلية متاحة لهذا الشهر."}</p>}</>:!error&&<p role="status">جارٍ تحميل الشهر المحدّد…</p>}</>:!error&&<p>جارٍ تحميل مؤشرات القياس…</p>}
   </Panel>;
 }

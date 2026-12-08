@@ -1,9 +1,11 @@
 """Browser smoke test of the running production app. Requires Playwright."""
+import json
 import os
 from playwright.sync_api import expect, sync_playwright
 
-origin = os.getenv("SEZAR_TEST_ORIGIN", "http://127.0.0.1:3000")
-chromium_path = os.getenv("SEZAR_TEST_CHROMIUM")
+from browser_session import ORIGIN, sign_in, sign_out
+
+chromium_path = os.getenv("CHROMIUM_PATH") or os.getenv("SEZAR_TEST_CHROMIUM")
 cases = (
     ("تحويل المخزون", "نتيجة تحويل المخزون", "الكميات المقترحة"),
     ("أهلية الصلاحية", "نتيجة أهلية الصلاحية", "الرصيد المؤهل"),
@@ -11,18 +13,27 @@ cases = (
     ("حساسية السعر", "نتيجة حساسية السعر", "فرق المساهمة (د.ع)"),
 )
 
+def calculation_reply(response):
+    assert response.ok, response.text()
+    if "ndjson" not in response.headers.get("content-type", ""):
+        return response.json()
+    frames = [json.loads(line) for line in response.text().splitlines() if line]
+    assert frames and "reply" in frames[-1], frames
+    return frames[-1]["reply"]
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=chromium_path, args=["--no-sandbox"])
     desktop = browser.new_page(viewport={"width": 1300, "height": 950})
     errors = []
     desktop.on("pageerror", lambda err: errors.append(str(err)))
-    desktop.goto(origin)
-    desktop.get_by_role("button", name="افتح مختبر العقل الحسابي").click()
+    desktop.goto(ORIGIN)
+    sign_in(desktop, "ceasar")
+    desktop.locator(".sezar-nav a[href='/mind-lab']").click()
     for label, heading, marker in cases:
         desktop.get_by_role("button", name=label, exact=True).click()
         with desktop.expect_response(lambda res: res.url.endswith("/api/decision-core")) as request:
             desktop.get_by_role("button", name="احسب مثالاً اصطناعياً").click()
-        value = request.value.json()
+        value = calculation_reply(request.value)
         assert request.value.status == 200 and value["engine"] == "sezar_core/0.1.0"
         assert value["input_mode"] == "example"
         expect(desktop.get_by_test_id("core-result")).to_have_text(heading)
@@ -43,15 +54,15 @@ with sync_playwright() as p:
         desktop.get_by_label("سعة الاستقبال", exact=True).fill(capacity)
         with desktop.expect_response(lambda res: res.url.endswith("/api/decision-core")) as request:
             desktop.get_by_role("button", name="احسب من المدخلات").click()
-        output = request.value.json()
+        output = calculation_reply(request.value)
         assert output["data_reference"] == "كشف اختبار ميداني"
         assert output["result"]["moves"][0]["units"] == units and output["result"]["verification"]["feasible"]
         expect(desktop.get_by_test_id("core-result")).to_have_text("نتيجة تحويل المخزون")
 
-    desktop.get_by_role("button", name="تبديل الدور").click()
-    desktop.get_by_role("button", name="المدير التجاري", exact=False).first.click()
-    desktop.get_by_role("button", name="المخزون والصلاحية", exact=False).click()
-    desktop.get_by_role("button", name="احسب أهلية الصلاحية", exact=True).click()
-    expect(desktop.get_by_role("button", name="أهلية الصلاحية", exact=True)).to_have_attribute("aria-pressed","true")
+    sign_out(desktop)
+    sign_in(desktop, "omar.sales")
+    desktop.locator(".sezar-nav a[href='/inventory']").click()
+    desktop.get_by_role("link", name="احسب بدائل التحويل", exact=True).click()
+    expect(desktop.get_by_role("button", name="تحويل المخزون", exact=True)).to_have_attribute("aria-pressed", "true")
     assert not errors, errors
     print("Four live UI calculations, altered manual capacity and desktop navigation passed.")

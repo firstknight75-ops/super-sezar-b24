@@ -42,6 +42,10 @@ export type Case = {labFollowup?:CaseLabForecast;periodDays?:number; measurement
   expected:number; duration:number; tasks:Task[]; log:Event[]; measures:Measure[]; approvedAt?:string; assignedAt?:string; closedAt?:string;
   measureKind?:"daily-sales"; legacy?:{deviation:string; approval:string; task:string; reportedCost:number; reportedWeekCost:number};
   offer?:{channel:string; increasedUnits:number; contributionUnit:number; directCost:number; discountCost:number; passed:number; sample:number}};
+export const raisedCaseEvent="رفع القضية للإدارة";
+export function commercialHandoff(record:Case){
+  return record.log.find(event=>event.action===raisedCaseEvent||event.action==="رفع مقترح عرض"||event.action==="رفع مقترح تسعير");
+}
 export type Visit = {id:string; city:string; customer:string; debt:number; last:number; risk:number; value:number; rep:string;
   reason:string; script:string; assigned?:boolean; proof?:string; sold?:number; noSale?:string};
 export type State = {cases:Case[]; visits:Visit[]; requests:Record<string,string>; notifications?:OverdueNotice[]};

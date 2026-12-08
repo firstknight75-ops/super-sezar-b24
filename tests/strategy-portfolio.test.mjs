@@ -81,5 +81,40 @@ test("portfolio requires a measurable KR, preserves strategy permissions and opt
     assert.deepEqual(scaled.base.items.map(item=>item.id).sort(),many.slice(0,18).map(item=>item.id).sort());
     const replay=await solve({secondaryId:null,budget:18,hours:20,cut:0});
     assert.deepEqual(replay.base.items.map(item=>item.id),scaled.base.items.map(item=>item.id));
+    const pair=[
+      make("اعتماد مسارات جديدة",{budget:40,hours:4,estimate:-10}),
+      make("تجهيز مسارات الإمداد",{budget:40,hours:4,estimate:-10}),
+    ];
+    const padding=Array.from({length:15},(_,index)=>make("مرشح بلا أثر "+index,{budget:1,hours:1,estimate:0}));
+    const synergies=[{first:pair[0].id,second:pair[1].id,impact:100,reference:"أثر الجمع بين المشروعين"}];
+    await save(gm,{work:[...pair,...padding.slice(0,14)],synergies},200,4);
+    const atThreshold=await solve({cut:0});
+    assert.equal(atThreshold.method,"exact");
+    assert.equal(atThreshold.base.impact,80);
+    await save(gm,{work:[...pair,...padding],synergies},200,5);
+    const pastThreshold=await solve({cut:20});
+    assert.equal(pastThreshold.method,"heuristic");
+    assert.deepEqual(pastThreshold.base.items.map(item=>item.id),pair.map(item=>item.id));
+    assert.equal(pastThreshold.base.impact,80);
+    assert.equal(pastThreshold.base.synergy,100);
+    assert.equal(pastThreshold.base.budget,80);
+    assert.equal(pastThreshold.base.hours,8);
+    assert.equal(pastThreshold.reduced.limit,64);
+    assert.deepEqual(pastThreshold.reduced.items,[]);
+    const hourLimited=await solve({hours:7,cut:0});
+    assert.deepEqual(hourLimited.base.items,[]);
+    assert.equal(hourLimited.base.impact,0);
+    const samePair=await solve({cut:0});
+    assert.deepEqual(samePair.base.items.map(item=>item.id),pair.map(item=>item.id));
+    assert.deepEqual(samePair.reduced.items.map(item=>item.id),pair.map(item=>item.id));
+
+    const competing=[
+      make("تحسين التحميل",{budget:40,hours:4,estimate:45}),
+      make("تحسين التعبئة",{budget:40,hours:4,estimate:45}),
+    ];
+    await save(gm,{work:[...pair,...padding,...competing],synergies},200,6);
+    const combined=await solve({cut:0});
+    assert.equal(combined.base.impact,90);
+    assert.deepEqual(new Set(combined.base.items.map(item=>item.id)),new Set(competing.map(item=>item.id)));
   }finally{await app.close();await rm(dir,{recursive:true,force:true});}
 });
